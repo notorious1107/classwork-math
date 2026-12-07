@@ -1436,6 +1436,20 @@
       "file": "tests/browser/export.spec.mjs",
       "expectation": "浏览器下载本班成绩并回读文本学号、零分和空值",
       "origin": null
+    },
+    {
+      "id": "dao-report-roster",
+      "layer": "dao",
+      "file": "tests/dao/report-roster.test.mjs",
+      "expectation": "转班后全卷名单唯一、原班保留草稿",
+      "origin": null
+    },
+    {
+      "id": "service-reports",
+      "layer": "service",
+      "file": "tests/service/reports.test.mjs",
+      "expectation": "分班及全卷报告使用同一卷的原名单",
+      "origin": null
     }
   ],
   "operations": [

@@ -19,7 +19,9 @@
     "test:ui": "node scripts/run-tests.mjs ui",
     "test:migration": "node scripts/run-tests.mjs migration",
     "test:browser": "node scripts/run-tests.mjs browser",
-    "test:all": "node scripts/run-tests.mjs all"
+    "test:all": "node scripts/run-tests.mjs all",
+    "test:dao": "node scripts/run-tests.mjs dao",
+    "test:service": "node scripts/run-tests.mjs service"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

@@ -7,7 +7,12 @@ import { readPreview, createPreview, publishPreview } from './previews.mjs';
 import { parseRoster, importRoster, rosterMaxBytes } from './roster.mjs';
 import { calendarMonth, beijingDateKey } from './calendar.mjs';
 import { assignmentStudents } from './reporting.mjs';
-import { gradeWorkbook } from './grade-export.mjs';
+import { createServices } from './services.mjs';
+import { createDispatcher } from './http/router.mjs';
+import { writeReply, errorReply } from './http/transport.mjs';
+import { decodeAssignment as readAssignment } from './dao/assignments.mjs';
+import { submissionWindow } from './domain/work.mjs';
+
 import { createRemedialPreview, pendingRemedialPreview, publishRemedialPreview } from './remediation.mjs';
 import { analyticsFilters, analyticsSelection, aggregatePractice } from './analytics.mjs';
 import { historyFilters, matchesTopic, submissionStatus } from './records.mjs';
@@ -66,36 +71,11 @@ function validateDueAt(value, currentTime) {
   return new Date(stamp).toISOString();
 }
 
-function readAssignment(row) {
-  const questions = JSON.parse(row.questions);
-  const category = row.category ?? inferCategory(questions);
-  const questionCategories = questionCategoriesFor(row, questions), selectedCategories = row.selected_categories ? JSON.parse(row.selected_categories) : category === 'composite' ? [...new Set(questionCategories)] : [category];
-  const answerMaxes = questionCategories.map(c => c === 'mixed-100' ? 100 : 20);
-  return {
-    id: row.id, title: row.title, createdAt: row.created_at, category, questionCount: questions.length, dueAt: row.due_at ?? null,
-    timeLimitMinutes: row.time_limit_minutes ?? null,
-    difficulty: row.difficulty ?? null, grade: row.mixed_grade ?? null, knowledgePoints: row.knowledge_points ? JSON.parse(row.knowledge_points) : [],
-    knowledgePointNames: row.knowledge_points ? JSON.parse(row.knowledge_points).map(id => practiceOptions.topics.find(t => t.id === id)?.name ?? id) : [],
-    selectedCategories, questionCategories, components: selectedCategories.map(category => ({ category, count: questionCategories.filter(c => c === category).length })),
-    answerMax: Math.max(...answerMaxes), answerMaxes,
-    questions, expressions: questions.map(q => formatExpression(q))
-  };
-}
 
-function submissionWindow(assignment, startedAt, now) {
-  const classEnd = assignment.dueAt ? Date.parse(assignment.dueAt) : Infinity;
-  const personalEnd = assignment.timeLimitMinutes && startedAt
-    ? Date.parse(startedAt) + assignment.timeLimitMinutes * 60_000 : Infinity;
-  const end = Math.min(classEnd, personalEnd);
-  return {
-    startedAt, effectiveDueAt: Number.isFinite(end) ? new Date(end).toISOString() : null,
-    deadlineSource: personalEnd < classEnd ? 'personal' : assignment.dueAt ? 'class' : null,
-    isClosed: now >= end
-  };
-}
 
 export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassword, logger = console, clock = Date.now } = {}) {
   const db = await openStore(dbPath, teacherPassword);
+  const services = createServices({db, clock}), dispatch = createDispatcher(services);
   const attempts = new Map();
   const isClosed = a => a.dueAt !== null && clock() >= Date.parse(a.dueAt);
   function requireRole(user, role) {
@@ -117,11 +97,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
     if (timeLimitMinutes !== null && (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 1440)) fail(400, '个人限时请填写 1–1440 的整数分钟，或留空');
     return { ...paperOptions(input), title, classIds, dueAt, timeLimitMinutes };
   }
-  function withClasses(row) {
-    const classes = db.prepare('SELECT c.id,c.name FROM classes c JOIN assignment_classes ac ON ac.class_id=c.id WHERE ac.assignment_id=? ORDER BY c.id').all(row.id);
-    const source = db.prepare('SELECT source_assignment_id AS assignmentId,question_number AS questionNumber FROM remedial_assignments WHERE assignment_id=?').get(row.id);
-    return { ...readAssignment(row), classes, classIds: classes.map(c => c.id), ...(source ? { remediationSource: source } : {}) };
-  }
+  const withClasses = row => services.access.withClasses(readAssignment(row));
   function canWork(a, user) {
     if (a.remediationSource) return !!rosterEntry(a.id, user.id);
     return a.classIds.includes(user.class_id ?? 1) || !!db.prepare('SELECT 1 FROM legacy_assignment_students WHERE assignment_id=? AND student_id=?').get(a.id, user.id);
@@ -131,11 +107,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
   }
   function requireWorkAccess(a, user) { if (!canWork(a, user)) fail(404, '作业不存在'); }
   function currentStudent(user) { return db.prepare('SELECT * FROM users WHERE id=?').get(user.id); }
-  function assignment(id) {
-    const row = db.prepare('SELECT * FROM assignments WHERE id=?').get(id);
-    if (!row) fail(404, '作业不存在');
-    return withClasses(row);
-  }
+  const assignment = services.access.load;
   function studentView(a, studentId, now = clock()) {
     const s = db.prepare('SELECT * FROM submissions WHERE assignment_id=? AND student_id=?').get(a.id, studentId);
     const start = db.prepare('SELECT started_at FROM assignment_starts WHERE assignment_id=? AND student_id=?').get(a.id, studentId);
@@ -152,16 +124,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
     });
     return result;
   }
-  function report(a, classId = null) {
-    const now = clock();
-    const students = assignmentStudents(db, a, classId).map(s => ({ ...s, ...submissionWindow(a, s.startedAt, now) }));
-    const submitted = students.filter(s => s.submittedAt);
-    return { ...a, reportClassId: classId, isClosed: isClosed(a),
-      ...(a.timeLimitMinutes || a.dueAt ? { serverNow: new Date(now).toISOString() } : {}),
-      students, total: students.length, submitted: submitted.length,
-      pending: students.length - submitted.length,
-      average: submitted.length ? Math.round(submitted.reduce((sum, s) => sum + s.score, 0) / submitted.length * 10) / 10 : null };
-  }
+  const report = services.reports.reportForPaper;
   function student(id) {
     const row = db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
     if (!row) fail(404, '学生不存在');
@@ -228,6 +191,9 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
       const recheckSession = () => {
         if (!db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(digest(rawToken), user.id, Date.now())) fail(401, '登录已失效，请重新登录');
       };
+      const query = Object.fromEntries([...new Set(url.searchParams.keys())].map(key => [key, url.searchParams.get(key)]));
+      const reply = await dispatch({ req, url, query, session: { user, recheck:recheckSession } });
+      if (reply) return writeReply(res, reply);
       if (path === '/api/me' && req.method === 'GET') return send(200, safeUser(user));
       if (path === '/api/me/password' && req.method === 'PUT') {
         requireRole(user, 'student');
@@ -459,27 +425,12 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
           return send(201, report(assignment(id)));
         }
       }
-      const exportMatch = path.match(/^\/api\/assignments\/([1-9]\d*)\/report\.xlsx$/);
-      if (exportMatch && req.method === 'GET') {
-        requireRole(user, 'teacher');
-        const classId = classFilter(url);
-        if (classId === null) fail(400, '请选择要导出的班级');
-        const { buffer, disposition } = await gradeWorkbook(report(assignment(Number(exportMatch[1])), classId));
-        recheckSession();
-        res.writeHead(200, {
-          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'Content-Disposition': disposition, 'Content-Length': buffer.length,
-          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
-        });
-        return res.end(buffer);
-      }
+
       const match = path.match(/^\/api\/assignments\/([1-9]\d*)(?:\/(draft|submit|report|start))?$/);
       if (match) {
         const a = assignment(Number(match[1]));
         const action = match[2];
-        if (action === 'report' && req.method === 'GET') {
-          requireRole(user, 'teacher'); return send(200, report(a, classFilter(url)));
-        }
+
         if (!action && req.method === 'GET') {
           if (user.role === 'student' && !canRead(a, user)) fail(404, '作业不存在');
           return send(200, user.role === 'teacher' ? report(a, classFilter(url)) : studentView(a, user.id));
@@ -546,8 +497,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
       }
       fail(404, '接口不存在');
     } catch (e) {
-      if (!e.status) logger.error(e);
-      send(e.status ?? 500, { error: e.status ? e.message : '服务暂时不可用，请稍后重试' });
+      writeReply(res, errorReply(e, logger));
     }
   });
   return { server, db };

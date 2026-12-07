@@ -1,3 +1,8 @@
+import { createNavigation, parseHash, recordFilters } from './navigation.mjs';
+import { esc, pageTitle, createUi, createNotices } from './ui.mjs';
+import { date, dueTime, deadline, closedMessage, createDeadlines } from './deadline.mjs';
+import { assignmentSummary, categoryNames, practiceCategories, difficultyHint } from './paper-summary.mjs';
+import { createRecoveryStore } from './recovery.mjs';
 import { createApiClient } from './api-client.mjs';
 
 export function mountApp(window) {
@@ -13,19 +18,13 @@ export function mountApp(window) {
   const dialog = document.querySelector('#submit-dialog');
   const state = { user: null, assignments: [], students: [], classes: [], classId: null, importResult: null, studentQuery: '', calendarData: null, calendarDay: '', calendarBack: null, historyData: null, reviewData: null, mistakes: null, correction: null, mistakeHistories: {}, practiceOptions: null, assignment: null, dirty: false, busy: false, route: '', loading: false, loadError: '' };
   let loadEpoch = 0;
-  let toastTimer;
+  const notices = createNotices(window,notice), toast = notices.show;
   let autosaveTimer, draftFlight = null, draftConflict = null, draftRetryDelay = 1000;
   function resetDraftSaving() { clearTimeout(autosaveTimer); draftFlight = null; draftConflict = null; draftRetryDelay = 1000; }
   state.analyticsData = null; state.analyticsAll = false; state.passwordStudent = null;
   state.preview = null; state.publishDraft = null; state.previewFingerprint = ''; state.previewStale = false;
   function resetPublish() { state.preview = null; state.publishDraft = null; state.previewFingerprint = ''; state.previewStale = false; }
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const date = value => value ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '—';
-  const assignmentNow = a => a.serverNow && a.receivedAt !== undefined ? Date.parse(a.serverNow) + Math.max(0, performance.now() - a.receivedAt) : Date.now();
-  const dueTime = a => a.effectiveDueAt || a.dueAt ? Date.parse(a.effectiveDueAt || a.dueAt) : Infinity;
-  const closed = (a, now = assignmentNow(a)) => a.isClosed || now >= dueTime(a);
-  const deadline = a => a.dueAt ? `截止：${date(a.dueAt)}（北京时间）` : '不限截止时间';
-  const closedMessage = '已截止，不能提交。仍可保存草稿，老师处计为未交。';
+  const {assignmentNow, closed, badge} = createDeadlines(window);
   let nextOverviewExpiry = Infinity;
   function syncDeadlineUI() {
     const a = state.assignment;
@@ -45,10 +44,7 @@ export function mountApp(window) {
     if (button) { button.disabled = true; button.textContent = '已截止'; }
     if (dialog.open) dialog.close();
   }
-  function toast(message, error = false) {
-    clearTimeout(toastTimer); notice.textContent = message; notice.classList.toggle('error', error); notice.hidden = false;
-    toastTimer = setTimeout(() => { notice.hidden = true; }, error ? 8000 : 4000);
-  }
+
   function onUnauthorized() {
     rememberEdits();
     activeRecovery = null;
@@ -57,24 +53,6 @@ export function mountApp(window) {
     toast('登录已失效，请用原账号登录后继续。');
   }
   const {raw:apiResponse,json:api} = createApiClient(window,()=>state.user,onUnauthorized);
-  function badge(a, now) {
-    if (a.submittedAt) return '<span class="badge done">已批改</span>';
-    if (closed(a, now)) {
-      const reason = a.deadlineSource === 'personal' ? '个人限时已到' : '已截止';
-      return `<span class="badge overdue">${reason} · 未交，不能提交</span>`;
-    }
-    return a.savedAt ? '<span class="badge draft">草稿</span>' : a.startedAt ? '<span class="badge">作答中</span>' : '<span class="badge">待完成</span>';
-  }
-  function header() {
-    const inAnalytics = routePath() === '#/analytics' || (state.reviewData && routeParams().has('analytics'));
-    const inCalendar = routePath() === '#/calendar' || !!state.calendarBack;
-    const inStudents = routePath().startsWith('#/students') || (state.reviewData && new URLSearchParams(location.hash.split('?')[1]).has('historyClassId'));
-    const inMistakes = routePath().startsWith('#/mistakes');
-    const inPassword = routePath() === '#/password';
-    return `<header class="header"><a href="#/" class="brand"><span class="brand-mark">＋</span><span>小小算术<small>班级作业本</small></span></a>
-      ${state.user ? `<nav aria-label="主导航"><a href="#/" ${!inStudents && !inCalendar && !inMistakes && !inAnalytics && !inPassword ? 'aria-current="page"' : ''}>${state.user.role === 'teacher' ? '作业与成绩' : '我的作业'}</a>${state.user.role === 'teacher' ? `<a href="#/calendar" ${inCalendar ? 'aria-current="page"' : ''}>练习月历</a><a href="#/analytics" ${inAnalytics ? 'aria-current="page"' : ''}>班级学情</a><a href="#/students" ${inStudents ? 'aria-current="page"' : ''}>学生名单</a>` : `<a href="#/mistakes" ${inMistakes ? 'aria-current="page"' : ''}>我的错题本</a><a href="#/password" ${inPassword ? 'aria-current="page"' : ''}>修改密码</a>`}</nav>
-      <div class="user"><span>${esc(state.user.name)}<small>${state.user.role === 'teacher' ? '教师' : '学生'} · ${esc(state.user.username)}</small></span><button class="text-button" data-action="logout">退出</button></div>` : '<span class="header-note">每天练一练，一点点进步。</span>'}</header>`;
-  }
   function passwordView() {
     const pupil = state.passwordStudent, reset = !!pupil, target = pupil ?? state.user;
     return `<a class="back-link" href="${reset ? `#/students?classId=${state.classId}` : '#/'}">← 返回${reset ? '本班名单' : '我的作业'}</a>${pageTitle('账号管理', reset ? '重设学生密码' : '修改我的密码', reset ? '请按学号核对学生，再填写新密码。' : '填写原密码，将初始密码换成自己记得住的新密码。')}<section class="panel password-panel"><div class="password-target"><strong>${esc(target.name)}</strong><p>学号 / 账号：<b>${esc(target.username)}</b>${reset ? `<br>班级：${esc(state.classes.find(c => c.id === state.classId)?.name)}` : ''}</p></div><form id="password-form">${reset ? '' : '<label>原密码<input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>'}<label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" maxlength="128" required><small>8–128 个字符，请自行记录。</small></label><label>再输入一次新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="128" required></label><p class="small muted">${reset ? '只重设上述账号的密码。该学生需要用新密码重新登录，请把新密码告知本人。' : '修改成功后本窗口可继续使用，其他窗口需要用新密码重新登录。'}</p><p id="password-error" class="form-error" role="alert"></p><p id="password-success" class="password-success" role="status"></p><button class="button" type="submit">${reset ? '确认重设此人密码' : '确认修改密码'}</button></form></section>`;
@@ -84,17 +62,8 @@ export function mountApp(window) {
       <div class="math-note" aria-hidden="true"><span>今日小练习</span><div>8 <b>＋</b> 7 <i>＝</i> <strong>?</strong></div><small>加一点思考，多一点收获</small></div></section>
       <section class="login-card"><span class="eyebrow">欢迎回到班级</span><h2>登录作业本</h2><p class="muted">教师和学生使用各自的账号登录。</p><form id="login-form"><label>账号<input name="username" autocomplete="username" required maxlength="32" placeholder="请输入账号"></label><label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="请输入密码"></label><p class="form-error" id="login-error" role="alert"></p><button class="button full" type="submit">登录 →</button></form><p class="login-help">学生账号由老师创建。<br>如果忘记密码，请联系老师。</p></section></main>`;
   }
-  function pageTitle(eyebrow, title, detail, extra = '') {
-    return `<div class="page-title"><div><span class="eyebrow">${eyebrow}</span><h1>${title}</h1><p class="muted">${detail}</p></div>${extra}</div>`;
-  }
-  const classOptions = (selected = state.classId, classes = state.classes) => classes.map(c => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-  const classPicker = (classes = state.classes) => `<label class="class-picker">当前班级<select name="currentClass">${classOptions(state.classId, classes)}</select></label>`;
   const targetFields = () => `<fieldset class="target-fields"><legend>发布给哪些班级</legend>${state.classes.map(c => `<label><input type="checkbox" name="classIds" value="${c.id}" ${c.id === state.classId ? 'checked' : ''}>${esc(c.name)}</label>`).join('')}</fieldset>`;
-  const categoryNames = {
-    'add-sub-20': '20 以内加减', 'mul-div-20': '20 以内乘除', 'mixed-100': '100 以内混合运算', composite: '综合练习'
-  };
-  const practiceCategories = ['add-sub-20', 'mul-div-20', 'mixed-100'];
-  const difficultyHint = (category, difficulty) => category === 'add-sub-20' ? (difficulty === 'advanced' ? '进位加法、退位减法。' : '不进位加法、不退位减法。') : category === 'mul-div-20' ? (difficulty === 'advanced' ? '优先非平凡口诀与对应除法，排除乘 0/1、除 1 和同数相除。' : '练熟 0、1、2、5、10 等口诀与对应除法。') : (difficulty === 'advanced' ? '混合题实际运算 3 步；专项按提高难度出题。' : '混合题实际运算 2 步；专项按基础难度出题。');
+
   function publishFormState() {
     const form = document.querySelector('#publish-form');
     const value = name => form.elements[name].value;
@@ -151,22 +120,9 @@ export function mountApp(window) {
     const a = p.settings;
     return `<section class="panel assignment-preview" id="assignment-preview" aria-labelledby="preview-title" data-preview-id="${esc(p.previewId)}"><div class="section-heading"><div><span class="eyebrow">仅教师可见 · 尚未发布</span><h2 id="preview-title">${esc(a.title)} · 整卷预览</h2></div><button class="text-button" data-action="edit-preview">修改设置 ↓</button></div><p class="muted">${assignmentSummary({ ...a, components: p.components, knowledgePointNames: a.knowledgePoints.map(id => state.practiceOptions.topics.find(t => t.id === id)?.name ?? id) })}<br>发布给：${a.classIds.map(id => esc(state.classes.find(c => c.id === id)?.name ?? '班级已变更')).join('、')} · ${deadline(a)}</p><div class="preview-counts">${p.components.map(c => `<span class="badge" data-preview-category="${c.category}">${categoryNames[c.category]} ${c.count} 题</span>`).join('')}</div><p class="preview-difficulty">${p.usesCurrentRules ? p.components.map(c => `${categoryNames[c.category]}：${difficultyHint(c.category, a.difficulty)}`).join(' ') : '沿用历史预览原题；新生成卷按当前难度规则出题。'}</p><p id="preview-stale" class="preview-stale" ${state.previewStale ? '' : 'hidden'}>设置已修改，请更新预览后再确认发布。</p><ol class="preview-questions">${p.expressions.map((expression, i) => `<li><span class="preview-question-number">${i + 1}.</span><span>${esc(expression)} ＝ ?</span><small>${categoryNames[p.questionCategories[i]]}</small></li>`).join('')}</ol><div class="actions preview-actions"><button class="button secondary" data-action="replace-preview">换一套</button><button class="button" data-action="confirm-preview" ${state.previewStale ? 'disabled' : ''}>确认发布 →</button></div><p id="preview-error" class="form-error" role="alert"></p></section>`;
   }
-  const routePath = () => location.hash.split('?')[0];
-  const routeParams = () => new URLSearchParams(location.hash.split('?')[1] ?? '');
-  const recordFilters = params => Object.fromEntries(['from', 'to', 'topic'].map(key => [key, params.get(key) || '']));
-  function historyHref(studentId, filters = {}, classId = state.classId) {
-    const params = new URLSearchParams({ classId: String(classId) });
-    for (const key of ['from', 'to', 'topic']) if (filters[key]) params.set(key, filters[key]);
-    return `#/students${studentId ? `/${studentId}` : ''}/history?${params}`;
-  }
-  function reviewHref(assignmentId, studentId, context = {}) {
-    return `#/assignment/${assignmentId}/student/${studentId}?${new URLSearchParams({ classId: String(state.classId), ...context })}`;
-  }
-  function reportHref(assignmentId, classId = state.classId) {
-    const params = new URLSearchParams({ classId: String(classId) });
-    if (routeParams().has('calendar')) params.set('calendar', routeParams().get('calendar'));
-    return `#/assignment/${assignmentId}?${params}`;
-  }
+  const navigation = createNavigation(window,state);
+  const {routePath,routeParams,historyHref,reviewHref,reportHref,analyticsHref,calendarHref} = navigation;
+  const {header,classOptions,classPicker,errorAt,formAction} = createUi(window,state,navigation,toast);
   const recordBadge = a => a.submittedAt ? '<span class="badge done">已交 · 已评分</span>' : `<span class="badge draft">未交、未评分${a.savedAt ? ' · 草稿' : ''}</span>`;
   function historyView(h) {
     const heading = `${classPicker()}<a class="back-link" href="#/students?classId=${state.classId}">← 返回学生名单</a>${pageTitle('学生练习记录', h.student ? `${esc(h.student.name)}的练习` : '学生练习记录', h.student ? `学号 / 账号：${esc(h.student.username)} · 按北京时间的发布日期查询。` : '先在当前班级加入学生。', '<button class="button secondary" data-action="refresh">刷新记录 ↻</button>')}`;
@@ -174,13 +130,7 @@ export function mountApp(window) {
     const f = h.filters;
     return `${heading}<section class="panel history-filters"><label class="history-student">当前学生<select name="historyStudent">${state.students.map(s => `<option value="${s.id}" ${s.id === h.student.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.username)}</option>`).join('')}</select></label><form id="history-filter-form"><label>开始日期（北京时间）<input type="date" name="from" value="${esc(f.from)}"></label><label>结束日期（北京时间）<input type="date" name="to" value="${esc(f.to)}"></label><label>知识点 / 练习内容<select name="topic"><option value="">全部练习</option><optgroup label="练习题型">${Object.entries(categoryNames).map(([id, name]) => `<option value="${id}" ${f.topic === id ? 'selected' : ''}>${name}</option>`).join('')}</optgroup><optgroup label="混合知识点">${state.practiceOptions.topics.map(t => `<option value="${t.id}" ${f.topic === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup></select></label><div class="actions"><button class="button" type="submit">查询记录</button><a class="button secondary" href="${historyHref(h.student.id)}">清空筛选</a></div><p id="history-error" class="form-error" role="alert"></p></form><p class="small muted">起止日期均包含，可留空。旧作业未记录细分知识点时，可按练习题型查询。</p></section><div class="section-heading"><h2>练习记录</h2><span class="badge">共 ${h.assignments.length} 份</span></div><section class="history-list">${h.assignments.map(a => `<a class="history-item" data-history-assignment="${a.id}" href="${esc(reviewHref(a.id, h.student.id, { classId: String(a.reviewClassId ?? h.classId), historyClassId: String(h.classId), ...f }))}"><div><h3>${esc(a.title)}</h3><p>${date(a.createdAt)} 发布（北京时间）</p><span class="small muted">${categoryNames[a.category]} · ${a.questionCount} 题${a.knowledgePointNames.length ? ` · ${esc(a.knowledgePointNames.join('、'))}` : a.category === 'mixed-100' ? ' · 未记录细分知识点' : ''}${a.reviewClassId === null ? ' · 原班级未记录' : a.reviewClassId !== h.classId ? ` · ${esc(a.reviewClassName)}历史作业` : ''}</span></div><div class="history-status">${recordBadge(a)}<small>${a.submittedAt ? `${date(a.submittedAt)} 提交` : a.savedAt ? `${date(a.savedAt)} 保存草稿` : '暂无已保存答案'}</small></div><div class="history-score">${a.score === null ? '<span>未评分</span>' : `<strong>${a.score}</strong><small>/ 100 分</small>`}</div><span class="history-open">查看原卷 →</span></a>`).join('') || '<div class="empty panel"><h3>没有符合条件的练习</h3><p>可调整日期、知识点，或清空筛选查看全部记录。</p></div>'}</section>`;
   }
-  function analyticsHref({ filters = {}, classId = state.classId, selection = null, all = state.analyticsAll } = {}) {
-    const params = new URLSearchParams({ classId: String(classId) });
-    for (const key of ['from', 'to']) if (Object.hasOwn(filters, key)) params.set(key, filters[key]);
-    if (selection) { params.set('assignmentId', selection.assignmentId); params.set('questionNumber', selection.questionNumber); }
-    if (all) params.set('all', '1');
-    return `#/analytics?${params}`;
-  }
+
   const analyticsCounts = q => `<dl class="analytics-counts"><div><dt>答对</dt><dd>${q.correctCount} 人</dd></div><div><dt>答错</dt><dd>${q.wrongCount} 人</dd></div><div><dt>漏答</dt><dd>${q.missingCount} 人</dd></div><div><dt>未交</dt><dd>${q.unsubmittedCount} 人</dd></div></dl>`;
   const analyticsQuestions = () => state.analyticsData.questions.filter(q => state.analyticsAll || q.errorCount > 0);
   function analyticsQuestionList() {
@@ -263,12 +213,7 @@ export function mountApp(window) {
     const back = fromAnalytics ? analyticsHref({ filters: recordFilters(params), classId: a.reviewClassId, selection: { assignmentId: a.id, questionNumber: params.get('questionNumber') }, all: params.get('all') === '1' }) : fromHistory ? historyHref(a.student.id, recordFilters(params), Number(params.get('historyClassId'))) : reportHref(a.id, a.reviewClassId);
     return `<a class="back-link" href="${esc(back)}">← 返回${fromAnalytics ? '班级学情' : fromHistory ? '学生练习记录' : '班级成绩表'}</a>${pageTitle('学生原卷', `${esc(a.student.name)}的作答`, `${esc(reviewClassName)} · 学号 / 账号：${esc(a.student.username)}`, '<button class="button secondary" data-action="refresh">刷新原卷 ↻</button>')}<section class="panel review-summary"><h2>${esc(a.title)}</h2><p class="muted">${assignmentSummary(a)}<br>${date(a.createdAt)} 发布（北京时间） · ${deadline(a)}</p><div class="review-status ${done ? 'graded' : 'ungraded'}"><div><strong>${done ? '已交 · 已评分' : '未交、未评分'}</strong><p>${done ? `${date(a.submittedAt)} 提交 · 答对 ${a.results.filter(r => r.correct).length} / ${a.questionCount} 题` : a.savedAt ? `上次保存于 ${date(a.savedAt)}（北京时间）。以下为已保存的草稿，不含尚未保存的修改。` : '暂无已保存答案。该学生尚未提交，未评分。'}</p></div>${done ? `<div class="review-total"><strong>${a.score}</strong><span>/ 100 分</span></div>` : ''}</div><div class="actions review-links">${classReportLink}<a class="text-button" href="${esc(historyHref(a.student.id, fromHistory ? recordFilters(params) : {}, a.student.classId))}">该生练习记录 →</a></div></section><section class="review-questions" aria-label="逐题作答详情">${a.expressions.map((expression, i) => `<article class="review-question ${done ? a.results[i].correct ? 'correct' : 'incorrect' : 'ungraded'}" data-review-question="${i}"><div class="section-heading"><span class="question-number">第 ${i + 1} 题</span><span class="review-verdict">${done ? a.results[i].missing ? '漏答' : a.results[i].correct ? '✓ 正确' : '✕ 错误' : '未评分'}</span></div><p class="review-expression">${esc(expression)} ＝ ?</p><dl class="review-answers"><div><dt>学生答案</dt><dd class="review-student-answer">${a.answers[i] == null ? `<span class="muted">${done ? '漏答（未填）' : '未填'}</span>` : esc(a.answers[i])}</dd></div><div><dt>正确答案</dt><dd class="review-correct-answer">${a.results[i].correctAnswer}</dd></div></dl></article>`).join('')}</section>`;
   }
-  function calendarHref(month, day, classId = state.classId) {
-    const params = new URLSearchParams({ classId: String(classId) });
-    if (month) params.set('month', month);
-    if (day) params.set('day', day);
-    return `#/calendar?${params}`;
-  }
+
   function adjacentMonth(month, offset) {
     const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + offset);
     if (d.getUTCFullYear() < 1 || d.getUTCFullYear() > 9999) return null;
@@ -287,9 +232,7 @@ export function mountApp(window) {
       <table class="month-calendar" aria-label="${c.month} 练习月历"><thead><tr>${['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map(day => `<th scope="col">${day}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></section>
       <section class="calendar-daily" aria-labelledby="calendar-daily-title"><div class="section-heading"><h2 id="calendar-daily-title">${esc(c.className)} · ${dayLabel(selected.date)}</h2><div class="actions"><span class="badge">${selected.assignments.length} 份练习</span><button class="text-button" data-action="calendar-grid">返回月历</button></div></div><div class="calendar-papers">${selected.assignments.map(a => `<a class="assignment-card calendar-paper" data-calendar-assignment="${a.id}" href="#/assignment/${a.id}?classId=${c.classId}&calendar=${selected.date}"><div class="card-top"><span class="eyebrow">${assignmentSummary(a)}</span><span class="arrow">↗</span></div><h3>${esc(a.title)}</h3><p class="muted">${date(a.createdAt)} 发布（北京时间）<br><span class="calendar-deadline">${deadline(a)}</span></p><div class="card-stats"><div><strong>${a.submitted}<small> / ${a.total}</small></strong><span>本班已交人数</span></div><div><strong>${a.pending}</strong><span>本班未交人数</span></div><div><strong ${a.average === null ? 'class="calendar-no-average"' : ''}>${a.average === null ? '暂无均分' : a.average}</strong><span>本班平均分</span></div></div><span class="calendar-detail-link">查看成绩明细 →</span></a>`).join('') || '<div class="empty panel"><h3>这一天没有发布练习</h3><p>可点击其他日期，或翻月查看。</p></div>'}</div></section>`;
   }
-  function assignmentSummary(a) {
-    return `${categoryNames[a.category]} · ${a.questionCount} 题${a.grade ? ` · ${a.grade} 年级` : ''}${a.difficulty ? ` · ${a.difficulty === 'advanced' ? '提高' : '基础'}` : ''}${a.category === 'composite' && a.components ? ` · ${a.components.map(c => `${categoryNames[c.category]} ${c.count} 题`).join(' / ')}` : ''}${a.grade ? ` · ${esc(a.knowledgePointNames.join('、'))}` : ''}${a.timeLimitMinutes ? ` · 个人限时 ${a.timeLimitMinutes} 分钟` : ''}`;
-  }
+
   function practiceFields() {
     const p = state.practiceOptions;
     if (!p) return '';
@@ -561,10 +504,7 @@ export function mountApp(window) {
         }
         if (!classes.some(c => c.id === state.classId)) state.classId = classes[0].id;
       }
-      const match = path.match(/^#\/assignment\/([1-9]\d*)$/);
-      const reviewMatch = path.match(/^#\/assignment\/([1-9]\d*)\/student\/([1-9]\d*)$/);
-      const historyMatch = path.match(/^#\/students(?:\/([1-9]\d*))?\/history$/);
-      const mistakeMatch = path.match(/^#\/mistakes\/([1-9]\d*)\/([1-9]\d*)(\/original|\/practice\/[1-9]\d*)?$/);
+      const {match,reviewMatch,historyMatch,mistakeMatch} = parseHash(location.hash,state.user.role);
       if (path === '#/mistakes' && state.user.role === 'student') {
         const mistakes = await api('/mistakes');
         if (epoch !== loadEpoch) return; state.mistakes = mistakes;
@@ -647,18 +587,7 @@ export function mountApp(window) {
       }
     }
   }
-  function errorAt(id, message) {
-    const el = document.getElementById(id); if (el) el.textContent = message; else toast(message, true);
-  }
-  async function formAction(form, errorId, action) {
-    if (state.busy) return;
-    state.busy = true;
-    const buttons = [...form.querySelectorAll('button')]; buttons.forEach(b => { b.disabled = true; });
-    errorAt(errorId, '');
-    try { await action(Object.fromEntries(new FormData(form))); }
-    catch (e) { errorAt(errorId, e.message); }
-    finally { state.busy = false; buttons.forEach(b => { b.disabled = false; }); }
-  }
+
   listen(root, 'submit', async event => {
     event.preventDefault();
     const form = event.target;
@@ -741,13 +670,10 @@ export function mountApp(window) {
     return { answers, invalid };
   }
   const sameAnswers = (left, right) => left.every((value, i) => value === right[i]);
-  const memoryRecoveries = new Map();
+  const recovery = createRecoveryStore(window);
   let activeRecovery = null;
-  const recoveryKey = id => `classwork:unfinished:${state.user.id}:${encodeURIComponent(state.user.username)}:${id}`;
-  function readRecovery(key) {
-    if (memoryRecoveries.has(key)) return memoryRecoveries.get(key);
-    try { return window.localStorage.getItem(key); } catch { return null; }
-  }
+  const recoveryKey = id => recovery.key(state.user,id);
+  const readRecovery = recovery.read;
   function rememberEdits() {
     const a = state.assignment, form = document.querySelector('#answer-form');
     if (!state.dirty || state.user?.role !== 'student' || !a || a.submittedAt || !form) return;
@@ -757,18 +683,14 @@ export function mountApp(window) {
       return field.validity.badInput ? String(saved ?? '') : field.value;
     });
     const key = recoveryKey(a.id);
-    const text = JSON.stringify({ createdAt: a.createdAt, revision: a.draftRevision, values });
-    activeRecovery = { key, text };
-    try { window.localStorage.setItem(key, text); memoryRecoveries.delete(key); }
-    catch { memoryRecoveries.set(key, text); }
+    const text = recovery.write(key,{createdAt:a.createdAt,revision:a.draftRevision,values});
+    activeRecovery = {key,text};
   }
   function forgetEdits() {
     if (!activeRecovery) return;
     const { key, text } = activeRecovery;
     activeRecovery = null;
-    if (readRecovery(key) !== text) return;
-    memoryRecoveries.delete(key);
-    try { if (window.localStorage.getItem(key) === text) window.localStorage.removeItem(key); } catch { /* Storage disabled. */ }
+    recovery.removeIfEqual(key,text);
   }
   function restoreEdits(a) {
     const key = recoveryKey(a.id), text = readRecovery(key);
@@ -1046,7 +968,7 @@ export function mountApp(window) {
     disposed = true; loadEpoch++;
     listeners.abort();
     window.clearInterval(tick); window.clearInterval(refresh);
-    clearTimeout(toastTimer); resetDraftSaving();
+    notices.dispose(); resetDraftSaving();
   }
   return {ready,dispose};
 }

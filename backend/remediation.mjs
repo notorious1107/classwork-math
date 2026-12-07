@@ -3,7 +3,7 @@ import { binaryVariants } from './domain/papers.mjs';
 import { mixedVariants } from './domain/questions.mjs';
 import { formatExpression, insertAssignment, solution } from './store.mjs';
 import { assignmentStudents } from './reporting.mjs';
-import { questionResponses } from './analytics.mjs';
+import { questionResponses } from './domain/analytics.mjs';
 
 const count = 5;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -23,11 +23,7 @@ function checkRecipients(db, assignment, classId, questionNumber, studentIds) {
 function previewView(row) {
   return { previewId: row.token, studentIds: JSON.parse(row.student_ids), expressions: JSON.parse(row.questions).map(q => formatExpression(q)) };
 }
-export function pendingRemedialPreview(db, teacherId, classId, assignmentId, questionNumber) {
-  const row = db.prepare(`SELECT * FROM remedial_previews WHERE teacher_id=? AND class_id=? AND source_assignment_id=?
-    AND question_number=? AND published_id IS NULL`).get(teacherId, classId, assignmentId, questionNumber);
-  return row ? previewView(row) : null;
-}
+
 export function createRemedialPreview(db, teacherId, assignment, { classId, questionNumber, studentIds }) {
   checkRecipients(db, assignment, classId, questionNumber, studentIds);
   const index = questionNumber - 1, source = assignment.questions[index], category = assignment.questionCategories[index];

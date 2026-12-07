@@ -19,6 +19,11 @@ export function createDispatcher(services) {
   const assignments = createAssignmentsController(services.assignments);
   const work = createWorkController(services.work);
   const routes = [
+    ['GET', '/assignments/:id/students/:sid', reports.review] ,
+    ['GET', '/students/:sid/history', reports.history] ,
+    ['GET', '/students/:sid/history/:id', reports.historyReview] ,
+    ['GET', '/calendar', reports.calendar] ,
+    ['GET', '/analytics', reports.analytics] ,
     ['POST', '/assignments/:id/start', work.start],
     ['PUT', '/assignments/:id/draft', work.saveDraft],
     ['POST', '/assignments/:id/submit', work.submit],

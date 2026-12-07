@@ -1,18 +1,18 @@
-import { solution } from './store.mjs';
+import { solution } from './expressions.mjs';
 import { dateRangeFilters } from './records.mjs';
-import { beijingDateKey } from './domain/calendar.mjs';
+import { beijingDateKey } from './calendar.mjs';
 
-export function analyticsFilters(url, now) {
-  if (url.searchParams.has('from') || url.searchParams.has('to')) return dateRangeFilters(url);
+export function analyticsFilters(query, now) {
+  if (query.from !== undefined || query.to !== undefined) return dateRangeFilters(query);
   return { from: beijingDateKey(new Date(now - 6 * 86400_000).toISOString()), to: beijingDateKey(new Date(now).toISOString()) };
 }
-export function analyticsSelection(url) {
+export function analyticsSelection(query) {
   const keys = ['assignmentId', 'questionNumber'];
-  if (!keys.some(k => url.searchParams.has(k))) return null;
-  if (!keys.every(k => /^[1-9]\d*$/.test(url.searchParams.get(k) ?? '') && Number.isSafeInteger(Number(url.searchParams.get(k))))) {
+  if (!keys.some(k => query[k] !== undefined)) return null;
+  if (!keys.every(k => /^[1-9]\d*$/.test(query[k] ?? '') && Number.isSafeInteger(Number(query[k])))) {
     throw Object.assign(new Error('请选择有效的作业和题号'), { status: 400 });
   }
-  return Object.fromEntries(keys.map(k => [k, Number(url.searchParams.get(k))]));
+  return Object.fromEntries(keys.map(k => [k, Number(query[k])]));
 }
 const mean = students => students.length ? Math.round(students.reduce((sum, s) => sum + s.score, 0) / students.length * 10) / 10 : null;
 const answerStatus = (student, index, correctAnswer) => !student.submittedAt ? 'unsubmitted' : student.answers[index] == null || student.answers[index] === '' ? 'missing' : student.answers[index] === correctAnswer ? 'correct' : 'wrong';

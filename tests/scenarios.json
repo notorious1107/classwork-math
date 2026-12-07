@@ -1415,6 +1415,27 @@
       "file": "tests/http/rollback.test.mjs",
       "expectation": "发布中断后保留预览，重试只生成一份完整作业",
       "origin": null
+    },
+    {
+      "id": "browser-classroom",
+      "layer": "browser",
+      "file": "tests/browser/classroom.spec.mjs",
+      "expectation": "教师预览发布，学生交卷后按班回看",
+      "origin": null
+    },
+    {
+      "id": "browser-drafts",
+      "layer": "browser",
+      "file": "tests/browser/drafts.spec.mjs",
+      "expectation": "双窗口解决冲突，重登后在手机宽度跳到第五十题",
+      "origin": null
+    },
+    {
+      "id": "browser-export",
+      "layer": "browser",
+      "file": "tests/browser/export.spec.mjs",
+      "expectation": "浏览器下载本班成绩并回读文本学号、零分和空值",
+      "origin": null
     }
   ],
   "operations": [

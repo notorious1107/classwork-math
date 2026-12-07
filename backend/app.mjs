@@ -45,14 +45,7 @@ function textField(value, label, min, max) {
   }
   return value.trim();
 }
-function validateAnswers(answers, complete, answerMax, questionCount, answerMaxes, allowIncomplete = false) {
-  if (!Array.isArray(answers) || answers.length !== questionCount ||
-      answers.some((a, i) => a !== null && (!Number.isInteger(a) || a < 0 || a > (answerMaxes?.[i] ?? answerMax)))) {
-    fail(400, `请填写 0–${answerMax} 的整数，本份作业共 ${questionCount} 题`);
-  }
-  if (complete && answers.includes(null) && !allowIncomplete) fail(400, `还有 ${answers.filter(a => a === null).length} 题未作答，请返回补答，或确认按现有答案交卷`);
-  return answers;
-}
+
 
 
 
@@ -62,7 +55,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
   const db = await openStore(dbPath, teacherPassword);
   const services = createServices({db, clock}), dispatch = createDispatcher(services);
 
-  const isClosed = a => a.dueAt !== null && clock() >= Date.parse(a.dueAt);
+
   function requireRole(user, role) {
     if (user.role !== role) fail(403, '当前账号无权执行此操作');
   }
@@ -75,15 +68,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
   }
 
   const withClasses = row => services.access.withClasses(readAssignment(row));
-  function canWork(a, user) {
-    if (a.remediationSource) return !!rosterEntry(a.id, user.id);
-    return a.classIds.includes(user.class_id ?? 1) || !!db.prepare('SELECT 1 FROM legacy_assignment_students WHERE assignment_id=? AND student_id=?').get(a.id, user.id);
-  }
-  function canRead(a, user) {
-    return canWork(a, user) || !!db.prepare('SELECT 1 FROM submissions WHERE assignment_id=? AND student_id=? AND submitted_at IS NOT NULL').get(a.id, user.id);
-  }
-  function requireWorkAccess(a, user) { if (!canWork(a, user)) fail(404, '作业不存在'); }
-  function currentStudent(user) { return db.prepare('SELECT * FROM users WHERE id=?').get(user.id); }
+
   const assignment = services.access.load;
   const studentView = services.access.studentView;
   const report = services.reports.reportForPaper;
@@ -253,68 +238,11 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
       const match = path.match(/^\/api\/assignments\/([1-9]\d*)(?:\/(draft|submit|report|start))?$/);
       if (match) {
         const a = assignment(Number(match[1]));
-        const action = match[2];
 
 
-        if (user.role === 'student') requireWorkAccess(a, user);
-        if (action === 'start' && req.method === 'POST') {
-          requireRole(user, 'student'); await body(req); recheckSession(); requireWorkAccess(a, currentStudent(user));
-          const view = studentView(a, user.id);
-          if (view.startedAt || view.submittedAt) return send(200, view);
-          if (isClosed(a)) fail(409, '作业已截止，不能开始作答');
-          db.prepare('INSERT OR IGNORE INTO assignment_starts(assignment_id,student_id,started_at) VALUES(?,?,?)')
-            .run(a.id, user.id, new Date(clock()).toISOString());
-          return send(200, studentView(a, user.id));
-        }
-        if ((action === 'draft' && req.method === 'PUT') || (action === 'submit' && req.method === 'POST')) {
-          requireRole(user, 'student');
-          const existing = studentView(a, user.id);
-          if (existing.submittedAt) {
-            if (action === 'submit') return send(200, existing);
-            fail(409, '作业已提交，不能再修改答案');
-          }
-          const input = await body(req);
-          recheckSession();
-          requireWorkAccess(a, currentStudent(user));
-          // A request may wait for its body while another request submits this work.
-          const latest = studentView(a, user.id);
-          if (latest.submittedAt) {
-            if (action === 'submit') return send(200, latest);
-            fail(409, '作业已提交，不能再修改答案');
-          }
-          if (a.timeLimitMinutes && !latest.startedAt) fail(400, '请先点击开始作答');
-          const answers = validateAnswers(input.answers, action === 'submit', a.answerMax, a.questionCount, a.answerMaxes, input.allowIncomplete === true);
-          if (input.draftRevision !== undefined && (!Number.isSafeInteger(input.draftRevision) || input.draftRevision < 0)) fail(400, '草稿版本无效，请重新打开作业');
-          const conflict = () => {
-            const current = studentView(a, user.id);
-            return send(409, { error: '草稿已在其他窗口更新。已保留本页答案，请选择载入已保存草稿，或确认保留本页答案后再保存。', code: 'DRAFT_CONFLICT', draftRevision: current.draftRevision, answers: current.answers });
-          };
-          let revision = input.draftRevision ?? null;
-          if (revision !== null && revision !== latest.draftRevision) {
-            // A lost save response can safely be retried when the stored answers are identical.
-            if (JSON.stringify(answers) !== JSON.stringify(latest.answers)) return conflict();
-            if (action === 'draft') return send(200, latest);
-            revision = latest.draftRevision;
-          }
-          const correct = a.questions.filter((q, i) => solution(q) === answers[i]).length;
-          const score = action === 'submit' ? correct * 100 / a.questionCount : null;
-          const stamp = clock();
-          if (action === 'submit' && latest.effectiveDueAt !== null && stamp >= Date.parse(latest.effectiveDueAt)) {
-            fail(409, '作业已截止或个人时间已用完，不能再提交；仍可保存草稿，老师处计为未交');
-          }
-          const savedAt = new Date(stamp).toISOString();
-          const written = db.prepare(`INSERT INTO submissions(assignment_id,student_id,answers,saved_at,submitted_at,score,draft_revision)
-            VALUES(?,?,?,?,?,?,1) ON CONFLICT(assignment_id,student_id) DO UPDATE SET
-            answers=excluded.answers,saved_at=excluded.saved_at,submitted_at=excluded.submitted_at,score=excluded.score,draft_revision=COALESCE(submissions.draft_revision,0)+1
-            WHERE submissions.submitted_at IS NULL AND (? IS NULL OR COALESCE(submissions.draft_revision,0)=?)`)
-            .run(a.id, user.id, JSON.stringify(answers), savedAt, action === 'submit' ? savedAt : null, score, revision, revision);
-          if (!written.changes) {
-            const current = studentView(a, user.id);
-            if (!current.submittedAt) return conflict();
-            if (action === 'draft') fail(409, '作业已提交，不能再修改答案');
-          }
-          return send(200, studentView(a, user.id));
-        }
+
+        if (user.role === 'student' && !services.access.canWork(session.user,a)) fail(404,'作业不存在');
+
       }
       fail(404, '接口不存在');
     } catch (e) {

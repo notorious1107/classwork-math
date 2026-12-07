@@ -1471,6 +1471,27 @@
       "file": "tests/service/publish.test.mjs",
       "expectation": "预览按教师隔离，重复确认沿用题序和作业号",
       "origin": null
+    },
+    {
+      "id": "dao-submission",
+      "layer": "dao",
+      "file": "tests/dao/submission.test.mjs",
+      "expectation": "同版本只写一次，交卷后条件更新失败且重开保留",
+      "origin": null
+    },
+    {
+      "id": "service-work",
+      "layer": "service",
+      "file": "tests/service/work.test.mjs",
+      "expectation": "开始幂等、到点可存稿，首次交卷锁定",
+      "origin": null
+    },
+    {
+      "id": "unit-work",
+      "layer": "unit",
+      "file": "tests/unit/work-rules.test.mjs",
+      "expectation": "毫秒截止、零答案和百分制漏答计分",
+      "origin": null
     }
   ],
   "operations": [

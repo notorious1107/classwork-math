@@ -1450,6 +1450,13 @@
       "file": "tests/service/reports.test.mjs",
       "expectation": "分班及全卷报告使用同一卷的原名单",
       "origin": null
+    },
+    {
+      "id": "service-accounts",
+      "layer": "service",
+      "file": "tests/service/accounts.test.mjs",
+      "expectation": "作业时钟独立于身份，重设后旧会话失效",
+      "origin": null
     }
   ],
   "operations": [

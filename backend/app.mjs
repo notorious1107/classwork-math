@@ -1,10 +1,10 @@
 import { createServer } from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
-import { openStore, hashPassword, verifyPassword, publishAssignment, solution, formatExpression, inferCategory, questionCategoriesFor } from './store.mjs';
+
+import { openStore, publishAssignment, solution, formatExpression, inferCategory, questionCategoriesFor } from './store.mjs';
 import { practiceOptions } from './questions.mjs';
 import { paperOptions } from './papers.mjs';
 import { readPreview, createPreview, publishPreview } from './previews.mjs';
-import { parseRoster, importRoster, rosterMaxBytes } from './roster.mjs';
+
 import { calendarMonth, beijingDateKey } from './calendar.mjs';
 import { assignmentStudents } from './reporting.mjs';
 import { createServices } from './services.mjs';
@@ -22,9 +22,9 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
-const safeUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, classId: u.role === 'student' ? u.class_id ?? 1 : null });
-const digest = token => createHash('sha256').update(token).digest('hex');
-const cookie = (value, age) => `classwork_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}`;
+import { safeUser } from './domain/validation.mjs';
+import { readCookie } from './http/transport.mjs';
+
 
 async function body(req, maxBytes = 16_384) {
   if (!req.headers['content-type']?.startsWith('application/json')) fail(415, '请使用 JSON 请求');
@@ -76,7 +76,7 @@ function validateDueAt(value, currentTime) {
 export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassword, logger = console, clock = Date.now } = {}) {
   const db = await openStore(dbPath, teacherPassword);
   const services = createServices({db, clock}), dispatch = createDispatcher(services);
-  const attempts = new Map();
+
   const isClosed = a => a.dueAt !== null && clock() >= Date.parse(a.dueAt);
   function requireRole(user, role) {
     if (user.role !== role) fail(403, '当前账号无权执行此操作');
@@ -159,65 +159,14 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
         if (origin.host !== req.headers.host || !['http:', 'https:'].includes(origin.protocol)) fail(403, '请求来源不受信任');
       }
       if (path === '/api/health' && req.method === 'GET') return send(200, { ok: true });
-      if (path === '/api/login' && req.method === 'POST') {
-        const input = await body(req);
-        const username = textField(input.username, '账号', 1, 32);
-        const password = textField(input.password, '密码', 1, 128);
-        const key = `${req.socket.remoteAddress}:${username}`;
-        const cutoff = Date.now();
-        for (const [k, value] of attempts) if (value.until <= cutoff) attempts.delete(k);
-        const entry = attempts.get(key) ?? { count: 0, until: cutoff + 60_000 };
-        if (entry.count >= 10) fail(429, '尝试次数过多，请 1 分钟后重试');
-        const u = db.prepare('SELECT * FROM users WHERE username=?').get(username);
-        // Use a real hash even for unknown users to avoid a fast username probe.
-        const fallback = db.prepare("SELECT password_hash FROM users WHERE role='teacher'").get().password_hash;
-        const valid = await verifyPassword(password, u?.password_hash ?? fallback);
-        if (!u || !valid || db.prepare('SELECT password_hash FROM users WHERE id=?').get(u.id)?.password_hash !== u.password_hash) {
-          entry.count++; attempts.set(key, entry);
-          fail(401, '账号或密码不正确');
-        }
-        attempts.delete(key);
-        const token = randomBytes(32).toString('hex');
-        db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
-        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), u.id, Date.now() + 7 * 86400_000);
-        return send(200, safeUser(u), { 'Set-Cookie': cookie(token, 7 * 86400) });
-      }
-      const rawToken = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('classwork_session='))?.slice(18);
-      const user = rawToken && db.prepare(`SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id
-        WHERE s.token_hash=? AND s.expires>?`).get(digest(rawToken), Date.now());
-      if (!user) fail(401, '请先登录');
-      const expectedUser = req.headers['x-classwork-user'];
-      if (expectedUser !== undefined && expectedUser !== String(user.id)) fail(401, '浏览器已切换账号，请重新登录');
-      const recheckSession = () => {
-        if (!db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(digest(rawToken), user.id, Date.now())) fail(401, '登录已失效，请重新登录');
-      };
+      if (path === '/api/login' && req.method === 'POST') return writeReply(res,await dispatch({req,url,session:null}));
+      const session = services.auth.resolveSession(readCookie(req),req.headers['x-classwork-user']);
+      const user = { ...session.user, class_id:session.user.classId };
+      const recheckSession = () => services.auth.recheck(session);
       const query = Object.fromEntries([...new Set(url.searchParams.keys())].map(key => [key, url.searchParams.get(key)]));
-      const reply = await dispatch({ req, url, query, session: { user, recheck:recheckSession } });
+      const reply = await dispatch({ req, url, query, session });
       if (reply) return writeReply(res, reply);
-      if (path === '/api/me' && req.method === 'GET') return send(200, safeUser(user));
-      if (path === '/api/me/password' && req.method === 'PUT') {
-        requireRole(user, 'student');
-        const input = await body(req), currentPassword = textField(input.currentPassword, '原密码', 1, 128), password = textField(input.newPassword, '新密码', 8, 128);
-        if (!await verifyPassword(currentPassword, user.password_hash)) fail(400, '原密码不正确');
-        const hash = await hashPassword(password);
-        recheckSession();
-        const changed = db.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='student' AND password_hash=?").run(hash, user.id, user.password_hash);
-        if (!changed.changes) fail(409, '密码已在其他窗口改变，请重新登录后重试');
-        db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(user.id, digest(rawToken));
-        return send(200, { ok: true });
-      }
-      const passwordMatch = path.match(/^\/api\/students\/([1-9]\d*)\/password$/);
-      if (passwordMatch && req.method === 'PUT') {
-        requireRole(user, 'teacher');
-        const input = await body(req), classId = validClassId(input.classId), pupil = student(Number(passwordMatch[1]));
-        if ((pupil.class_id ?? 1) !== classId) fail(404, '该学生不在当前班级');
-        const hash = await hashPassword(textField(input.newPassword, '新密码', 8, 128));
-        recheckSession();
-        const changed = db.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='student' AND COALESCE(class_id,1)=?").run(hash, pupil.id, classId);
-        if (!changed.changes) fail(409, '学生已转班，请刷新当前名单后重试');
-        db.prepare('DELETE FROM sessions WHERE user_id=?').run(pupil.id);
-        return send(200, { ok: true, student: safeUser(pupil) });
-      }
+
       if (path === '/api/assignment-previews/current' && req.method === 'GET') { requireRole(user, 'teacher'); return send(200, { preview: readPreview(db, user.id) }); }
       if (path === '/api/assignment-previews' && req.method === 'POST') {
         requireRole(user, 'teacher'); const settings = assignmentSettings(await body(req));
@@ -346,69 +295,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
         return send(200, { classId, className: db.prepare('SELECT name FROM classes WHERE id=?').get(classId).name,
           month, today, timeZone: 'Asia/Shanghai', total: rows.length, days: [...grouped.values()] });
       }
-      if (path === '/api/classes') {
-        requireRole(user, 'teacher');
-        if (req.method === 'GET') return send(200, db.prepare('SELECT id,name FROM classes ORDER BY id').all());
-        if (req.method === 'POST') {
-          const input = await body(req), name = textField(input.name, '班级名称', 1, 30);
-          try {
-            const result = db.prepare('INSERT INTO classes(name) VALUES(?)').run(name);
-            return send(201, { id: Number(result.lastInsertRowid), name });
-          } catch (e) { if (String(e.message).includes('UNIQUE')) fail(409, '班级名称已存在'); throw e; }
-        }
-      }
-      const classMatch = path.match(/^\/api\/classes\/([1-9]\d*)$/);
-      if (classMatch && req.method === 'PUT') {
-        requireRole(user, 'teacher'); const id = validClassId(Number(classMatch[1]));
-        const input = await body(req), name = textField(input.name, '班级名称', 1, 30);
-        try { db.prepare('UPDATE classes SET name=? WHERE id=?').run(name, id); }
-        catch (e) { if (String(e.message).includes('UNIQUE')) fail(409, '班级名称已存在'); throw e; }
-        return send(200, { id, name });
-      }
-      const studentMatch = path.match(/^\/api\/students\/([1-9]\d*)$/);
-      if (studentMatch && req.method === 'PUT') {
-        requireRole(user, 'teacher'); const input = await body(req), classId = validClassId(input.classId);
-        const result = db.prepare("UPDATE users SET class_id=? WHERE id=? AND role='student'").run(classId, Number(studentMatch[1]));
-        if (!result.changes) fail(404, '学生不存在'); return send(200, { ok: true });
-      }
-      if (path === '/api/students/import' && req.method === 'POST') {
-        requireRole(user, 'teacher');
-        const input = await body(req, Math.ceil(rosterMaxBytes * 4 / 3) + 1024);
-        const classId = validClassId(input.classId);
-        if (typeof input.content !== 'string' || !input.content.length) fail(400, '文件内容无效，请重新选择名单文件');
-        const content = Buffer.from(input.content, 'base64');
-        if (content.toString('base64') !== input.content) fail(400, '文件内容无效，请重新选择名单文件');
-        const entries = await parseRoster(input.format, content);
-        return send(200, await importRoster(db, classId, entries));
-      }
-      if (path === '/api/logout' && req.method === 'POST') {
-        db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(rawToken));
-        return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
-      }
-      if (path === '/api/students') {
-        requireRole(user, 'teacher');
-        if (req.method === 'GET') {
-          const selected = classFilter(url);
-          return send(200, db.prepare(`SELECT id,username,name,COALESCE(class_id,1) AS classId FROM users WHERE role='student'
-            ${selected === null ? '' : 'AND COALESCE(class_id,1)=?'} ORDER BY id`).all(...(selected === null ? [] : [selected])));
-        }
-        if (req.method === 'POST') {
-          const input = await body(req);
-          const username = textField(input.username, '账号', 3, 32);
-          if (!/^[a-zA-Z0-9_-]+$/.test(username)) fail(400, '账号仅支持字母、数字、下划线和短横线');
-          const name = textField(input.name, '姓名', 1, 30);
-          const password = textField(input.password, '密码', 8, 128);
-          const classId = validClassId(input.classId === undefined ? 1 : input.classId);
-          const hash = await hashPassword(password);
-          try {
-            const result = db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) VALUES(?,?,?,'student',?)").run(username, name, hash, classId);
-            return send(201, { id: Number(result.lastInsertRowid), username, name, classId });
-          } catch (e) {
-            if (String(e.message).includes('UNIQUE')) fail(409, '账号已存在，请更换账号');
-            throw e;
-          }
-        }
-      }
+      if (path === '/api/classes' || path === '/api/students') requireRole(user,'teacher');
       if (path === '/api/assignments') {
         if (req.method === 'GET') {
           let list = db.prepare('SELECT * FROM assignments ORDER BY id DESC').all().map(withClasses);

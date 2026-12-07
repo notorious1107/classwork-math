@@ -1,3 +1,5 @@
+import { createRosterController } from '../controllers/roster.mjs';
+import { createAuthController } from '../controllers/auth.mjs';
 import { createReportsController } from '../controllers/reports.mjs';
 function compile(template) {
   const pattern = template.split('/').map(part => {
@@ -10,7 +12,21 @@ function compile(template) {
 
 export function createDispatcher(services) {
   const reports = createReportsController(services.reports);
+  const auth = createAuthController(services.auth);
+  const roster = createRosterController(services.roster);
   const routes = [
+    ['GET', '/classes', roster.listClasses],
+    ['POST', '/classes', roster.createClass],
+    ['PUT', '/classes/:cid', roster.renameClass],
+    ['GET', '/students', roster.listStudents],
+    ['POST', '/students', roster.createStudent],
+    ['PUT', '/students/:sid', roster.transferStudent],
+    ['POST', '/students/import', roster.importStudents],
+    ['POST', '/login', auth.login],
+    ['GET', '/me', auth.me],
+    ['POST', '/logout', auth.logout],
+    ['PUT', '/me/password', auth.changePassword],
+    ['PUT', '/students/:sid/password', auth.resetPassword],
     ['GET', '/assignments/:id/report', reports.getReport],
     ['GET', '/assignments/:id/report.xlsx', reports.exportGrades],
   ].map(([method, path, handler]) => ({method, pattern:compile(path), handler}));

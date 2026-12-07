@@ -19,6 +19,7 @@ export function decodeAssignment(row) {
 
 export function createAssignmentsDao(db) {
   return {
+    hasAny() { return !!db.prepare('SELECT id FROM assignments LIMIT 1').get(); },
     get(id) { const row = db.prepare('SELECT * FROM assignments WHERE id=?').get(id); return row ? decodeAssignment(row) : null; },
     classesOf(id) {
       return db.prepare('SELECT c.id,c.name FROM classes c JOIN assignment_classes ac ON ac.class_id=c.id WHERE ac.assignment_id=? ORDER BY c.id').all(id);

@@ -1,24 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { hashPassword } from './adapters/passwords.mjs';
+export { hashPassword, verifyPassword } from './adapters/passwords.mjs';
 import { paperOptions, generatePaper } from './papers.mjs';
 import { initializePreviews } from './preview-store.mjs';
 import { initializeAssignmentRoster } from './assignment-roster.mjs';
 export { categories, questionCounts } from './papers.mjs';
 
-const scrypt = promisify(scryptCallback);
-export async function hashPassword(password) {
-  const salt = randomBytes(16).toString('hex');
-  const hash = await scrypt(password, salt, 64);
-  return `${salt}:${hash.toString('hex')}`;
-}
-export async function verifyPassword(password, stored) {
-  const [salt, expected] = stored.split(':');
-  const actual = await scrypt(password, salt, 64);
-  return timingSafeEqual(actual, Buffer.from(expected, 'hex'));
-}
+
 export function generateQuestions(category = 'add-sub-20', questionCount = 10, options) {
   return generatePaper(paperOptions({ ...options, category, questionCount })).questions;
 }

@@ -1,11 +1,12 @@
-import { readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-let failed = false;
-for (const dir of ['backend', 'frontend', 'scripts', 'tests']) {
-  for (const name of readdirSync(dir).filter(n => n.endsWith('.mjs'))) {
-    const result = spawnSync(process.execPath, ['--check', `${dir}/${name}`], { stdio: 'inherit' });
-    if (result.status !== 0) failed = true;
-  }
+import { walkFiles } from './discover.mjs';
+
+const files = ['backend', 'frontend', 'scripts', 'tests'].flatMap(dir => walkFiles(process.cwd(), dir))
+  .filter(file => file.endsWith('.mjs'));
+if (existsSync('playwright.config.mjs')) files.push('playwright.config.mjs');
+for (const file of files) {
+  const result = spawnSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+  if (result.status !== 0) process.exit(1);
 }
-if (failed) process.exit(1);
-console.log('所有 JavaScript 文件语法检查通过');
+console.log(files.length + ' 个 JavaScript 文件语法检查通过');

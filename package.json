@@ -11,8 +11,10 @@
     "start:api": "node --experimental-sqlite backend/server.mjs",
     "start:web": "node frontend/server.mjs",
     "demo": "node --experimental-sqlite scripts/demo.mjs",
-    "test": "node --experimental-sqlite --test tests/*.test.mjs",
-    "check": "node scripts/check.mjs"
+    "test": "node scripts/run-tests.mjs node",
+    "check": "node scripts/check.mjs",
+    "test:unit": "node scripts/run-tests.mjs unit",
+    "test:tz": "node scripts/run-tests.mjs tz"
   },
   "devDependencies": {
     "fflate": "0.8.3",

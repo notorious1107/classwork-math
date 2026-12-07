@@ -1380,6 +1380,13 @@
         "line": 1487,
         "title": "INC-001 师生页面显示历史算式、续做混合草稿并回看批改"
       }
+    },
+    {
+      "id": "runner-discovery",
+      "file": "tests/unit/runner.test.mjs",
+      "layer": "unit",
+      "expectation": "递归执行并报告漏跑、跳过、重复、失败与语法错误",
+      "origin": null
     }
   ],
   "operations": []

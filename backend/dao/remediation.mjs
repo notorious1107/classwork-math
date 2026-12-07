@@ -10,5 +10,16 @@ export function createRemediationDao(db) {
       AND question_number=? AND published_id IS NULL`).get(teacherId, classId, assignmentId, questionNumber);
     return row ? previewView(row) : null;
   }
-  return { pending };
+  function replacePending({token,teacherId,classId,assignmentId,questionNumber,studentIds,questions}) {
+    const row = db.prepare(`INSERT INTO remedial_previews(token,teacher_id,class_id,source_assignment_id,question_number,student_ids,questions)
+      VALUES(?,?,?,?,?,?,?) ON CONFLICT(teacher_id,class_id,source_assignment_id,question_number) WHERE published_id IS NULL
+      DO UPDATE SET token=excluded.token,student_ids=excluded.student_ids,questions=excluded.questions RETURNING *`)
+      .get(token, teacherId, classId, assignmentId, questionNumber, JSON.stringify(studentIds), JSON.stringify(questions));
+    return previewView(row);
+  }
+  function byToken(teacherId,token) {
+    return db.prepare('SELECT * FROM remedial_previews WHERE token=? AND teacher_id=?').get(token,teacherId) ?? null;
+  }
+  function markPublished(token,id) { db.prepare('UPDATE remedial_previews SET published_id=? WHERE token=?').run(id,token); }
+  return { pending, replacePending, byToken, markPublished };
 }

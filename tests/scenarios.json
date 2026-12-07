@@ -1492,6 +1492,13 @@
       "file": "tests/unit/work-rules.test.mjs",
       "expectation": "毫秒截止、零答案和百分制漏答计分",
       "origin": null
+    },
+    {
+      "id": "service-mistakes",
+      "layer": "service",
+      "file": "tests/service/mistakes.test.mjs",
+      "expectation": "订正、同类练习及点名补练各自保存，首次成绩可复查",
+      "origin": null
     }
   ],
   "operations": [

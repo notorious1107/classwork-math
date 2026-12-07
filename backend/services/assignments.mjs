@@ -80,5 +80,9 @@ export function createAssignmentsService({ assignments, access, classes, preview
   }
   function options(session) { requireRole(session.user,'teacher'); return practiceOptions; }
   function currentPreview(session) { requireRole(session.user,'teacher'); return readPreview(session.user.id); }
-  return { options, currentPreview, createPreview, publishPreview, publishDirect, list, get };
+  function requireFamilyAccess(session,id) {
+    const paper = access.load(id);
+    if (session.user.role === 'student' && !access.canWork(session.user,paper)) fail('missing','作业不存在');
+  }
+  return { requireFamilyAccess, options, currentPreview, createPreview, publishPreview, publishDirect, list, get };
 }

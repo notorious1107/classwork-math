@@ -1,3 +1,4 @@
+import { createRemediationService } from './services/remediation.mjs';
 import { createMistakesDao } from './dao/mistakes.mjs';
 import { createMistakesService } from './services/mistakes.mjs';
 import { createRemediationDao } from './dao/remediation.mjs';
@@ -23,9 +24,11 @@ export function createServices({ db, clock = Date.now, authClock = Date.now }) {
   const submissions = createSubmissionsDao(db);
   const access = createAssignmentAccess({ assignments, submissions, clock });
   const remediationDao = createRemediationDao(db);
-  const reports = createReportsService({ reports:createReportsDao(db), classes, access, clock, auth, accounts, assignments, submissions, remediation:remediationDao });
+  const reportsDao = createReportsDao(db);
+  const reports = createReportsService({ reports:reportsDao, classes, access, clock, auth, accounts, assignments, submissions, remediation:remediationDao });
   const publication = createAssignmentsService({assignments,access,classes,previews:createPreviewsDao(db),reports,tx,clock});
   const work = createWorkService({auth,accounts,access,submissions,clock});
   const mistakes = createMistakesService({auth,access,mistakes:createMistakesDao(db),tx,clock});
-  return { reports, access, auth, roster, assignments:publication, work, mistakes };
+  const remediation = createRemediationService({auth,access,reports:reportsDao,assignments,remediation:remediationDao,tx,clock});
+  return { reports, auth, roster, assignments:publication, work, mistakes, remediation };
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withLearning } from './learning-fixture.mjs';
 import { publishAssignment } from '../backend/store.mjs';
 
-test('学生用原密码改密，仅保留当前会话，初始短密码、错误参数与并发改密均安全处理', async () => {
+test('[passwords-6] 学生用原密码改密，仅保留当前会话，初始短密码、错误参数与并发改密均安全处理', async () => {
   await withLearning(async ({ request, login, db, restart }) => {
     const teacher = await login('teacher');
     await request('/students/import', teacher, 'POST', { classId: 1, format: 'csv', content: Buffer.from('学号,姓名\n00123,张宁\n00124,张宁').toString('base64') });
@@ -24,7 +24,7 @@ test('学生用原密码改密，仅保留当前会话，初始短密码、错�
   });
 });
 
-test('教师按班级和学生编号重设同名学生，其他账号及原题草稿分数不变', async () => {
+test('[passwords-27] 教师按班级和学生编号重设同名学生，其他账号及原题草稿分数不变', async () => {
   await withLearning(async ({ request, login, db, restart }) => {
     const teacher = await login('teacher');
     await request('/classes', teacher, 'POST', { name: '二班' });

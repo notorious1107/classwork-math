@@ -33,7 +33,7 @@ async function withClass(run) {
   } finally { await stop(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('CSV 物理行号、BOM、换行、引号及重复行校验，学号不转数字', async () => {
+test('[roster-36] CSV 物理行号、BOM、换行、引号及重复行校验，学号不转数字', async () => {
   const rows = await parseRoster('csv', Buffer.from('\uFEFF姓名,学号\r\n张宁,00123\r\n\r\n"张,宁",00124\r\n"跨\r\n行",00125\r\n空学号,\r\n同号甲,77\r\n同号乙,77\r\n'));
   assert.deepEqual(rows.map(r => r.row), [2, 4, 5, 7, 8, 9]);
   assert.equal(rows[0].username, '00123'); assert.deepEqual(rows[0].errors, []); assert.equal(rows[1].name, '张,宁');
@@ -45,7 +45,7 @@ test('CSV 物理行号、BOM、换行、引号及重复行校验，学号不转�
   await assert.rejects(parseRoster('csv', Buffer.from([0xff, 0xfe])), /UTF-8/);
 });
 
-test('Excel 样例以文本保存前导零，数字学号和异常范围有明确错误', async () => {
+test('[roster-48] Excel 样例以文本保存前导零，数字学号和异常范围有明确错误', async () => {
   const entries = await parseRoster('xlsx', sample);
   assert.deepEqual(entries.map(r => [r.username, r.name, r.errors]), [['00123', '张宁', []], ['00124', '张宁', []], ['00125', '李雪', []]]);
   const files = unzipSync(sample), key = 'xl/worksheets/sheet1.xml';
@@ -57,7 +57,7 @@ test('Excel 样例以文本保存前导零，数字学号和异常范围有明�
   await assert.rejects(parseRoster('xlsx', Buffer.from('不是 Excel')), /有效的 .xlsx/);
 });
 
-test('逐行导入、同名不同学号、全局账号冲突与历史数据保护', async () => {
+test('[roster-60] 逐行导入、同名不同学号、全局账号冲突与历史数据保护', async () => {
   await withClass(async ({ request, login, teacher, second, upload, db, restart }) => {
     const old = (await request('/students', teacher, 'POST', { username: '99888', name: '原姓名', password: 'Original123!', classId: second })).body;
     const pupil = (await login('99888', 'Original123!')).cookie;
@@ -82,7 +82,7 @@ test('逐行导入、同名不同学号、全局账号冲突与历史数据保�
   });
 });
 
-test('Excel 真实HTTP导入及权限、空文件、大小与错误格式保护', async () => {
+test('[roster-85] Excel 真实HTTP导入及权限、空文件、大小与错误格式保护', async () => {
   await withClass(async ({ request, login, teacher, second, upload, db }) => {
     assert.equal((await upload(sample, second, 'xlsx')).body.created, 3);
     const pupil = (await login('00123', '00123')).cookie;
@@ -99,7 +99,7 @@ test('Excel 真实HTTP导入及权限、空文件、大小与错误格式保护'
   });
 });
 
-test('并发导入同一学号只创建一次，不覆盖先创建的账号', async () => {
+test('[roster-102] 并发导入同一学号只创建一次，不覆盖先创建的账号', async () => {
   await withClass(async ({ upload, second, db, login }) => {
     const result = await Promise.all([upload('学号,姓名\n00001,一班学生', 1), upload('学号,姓名\n00001,二班学生', second)]);
     assert.deepEqual(result.map(r => r.body.created).sort(), [0, 1]);

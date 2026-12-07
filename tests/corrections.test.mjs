@@ -27,7 +27,7 @@ async function withBook(run, seed) {
   finally { await stop(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('沿用旧订正表，逐题接续编号并保留原答案、时间和请求记录', async () => {
+test('[corrections-30] 沿用旧订正表，逐题接续编号并保留原答案、时间和请求记录', async () => {
   const requests = '/mistakes/33/1/attempts';
   await withBook(async ({ request, login, restart }) => {
     const pupil = await login('pupil3', studentPassword);
@@ -63,7 +63,7 @@ test('沿用旧订正表，逐题接续编号并保留原答案、时间和请�
   });
 });
 
-test('20 以内每道一步加减法都能换数，首题和连续再练均保留运算及进退位', () => {
+test('[corrections-66] 20 以内每道一步加减法都能换数，首题和连续再练均保留运算及进退位', () => {
   for (const op of ['+', '-']) for (let a = 0; a <= 20; a++) for (let b = 0; b <= 20; b++) {
     const original = { a, b, op }, result = solution(original);
     if (result < 0 || result > 20) continue;
@@ -82,7 +82,7 @@ test('20 以内每道一步加减法都能换数，首题和连续再练均保�
   }
 });
 
-test('订正正确后独立生成并批改同类新题，重试、重启和换账号均保留题目归属', async () => {
+test('[corrections-85] 订正正确后独立生成并批改同类新题，重试、重启和换账号均保留题目归属', async () => {
   await withBook(async ({ db, request, login, restart }) => {
     const { students, shared } = seedCorrections(db);
     const id = publishAssignment(db, '再练测试卷');
@@ -128,7 +128,7 @@ test('订正正确后独立生成并批改同类新题，重试、重启和换�
   });
 });
 
-test('订正逐步讲解遵循可见括号、乘除优先和从左往右，保留原题', () => {
+test('[corrections-131] 订正逐步讲解遵循可见括号、乘除优先和从左往右，保留原题', () => {
   const original = structuredClone(correctionQuestions);
   const nested = explainQuestion(correctionQuestions[0]);
   assert.equal(nested.correctAnswer, 13);
@@ -143,7 +143,7 @@ test('订正逐步讲解遵循可见括号、乘除优先和从左往右，保�
   assert.deepEqual(correctionQuestions, original);
 });
 
-test('错题本只收首次已交错题，订正独立计次、幂等、隔离并在重启后保留', async () => {
+test('[corrections-146] 错题本只收首次已交错题，订正独立计次、幂等、隔离并在重启后保留', async () => {
   await withBook(async ({ db, request, login, restart }) => {
     const ids = seedCorrections(db), learner = await login('learner'), other = await login('other'), teacher = await login('teacher');
     const originals = snapshot(db);
@@ -202,7 +202,7 @@ test('错题本只收首次已交错题，订正独立计次、幂等、隔离�
   });
 });
 
-test('升级前 basic、advanced、空难度的原题草稿成绩不变，旧错题可独立订正', async () => {
+test('[corrections-205] 升级前 basic、advanced、空难度的原题草稿成绩不变，旧错题可独立订正', async () => {
   await withBook(async ({ db, request, login, restart }) => {
     const before = snapshot(db), pupil = await login('pupil3', studentPassword);
     const items = (await request('/mistakes', pupil)).body;

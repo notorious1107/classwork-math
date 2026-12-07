@@ -25,7 +25,7 @@ async function fixture(run, seed) {
   finally { await stop(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('专项基础提高有明确区别，综合题两三类均分且保留范围整除与题序标签', () => {
+test('[previews-28] 专项基础提高有明确区别，综合题两三类均分且保留范围整除与题序标签', () => {
   for (const difficulty of ['basic', 'advanced']) for (const questionCount of [10, 20, 50]) {
     for (let round = 0; round < 5; round++) for (const category of practiceCategories) {
       const paper = generatePaper(paperOptions({ category, difficulty, questionCount }));
@@ -57,7 +57,7 @@ test('专项基础提高有明确区别，综合题两三类均分且保留范�
   assert.throws(() => paperOptions({ category: 'add-sub-20', difficulty: 'unknown' }));
 });
 
-test('预览换卷不对学生可见，最终原样发布、并发重试幂等、教师隔离、过期重设及综合评分', async () => {
+test('[previews-60] 预览换卷不对学生可见，最终原样发布、并发重试幂等、教师隔离、过期重设及综合评分', async () => {
   await fixture(async ({ db, request, login, restart, time }) => {
     db().prepare("INSERT INTO classes(name) VALUES('二班')").run();
     for (const [name, role, classId] of [['teacher2', 'teacher', null], ['lin', 'student', 1], ['zhou', 'student', 2]]) db().prepare('INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,?,? FROM users WHERE username=\'teacher\'').run(name, name, role, classId);
@@ -101,8 +101,8 @@ test('预览换卷不对学生可见，最终原样发布、并发重试幂等�
   });
 });
 
-test('接续每位老师一行的旧预览表，保留已有发布关联和旧原题草稿成绩', async t => {
-  for (const [index, schema] of legacyPreviewSchemas.entries()) await t.test(`旧表形态 ${index + 1}`, async () => {
+test('[previews-104] 接续每位老师一行的旧预览表，保留已有发布关联和旧原题草稿成绩', async t => {
+  for (const [index, schema] of legacyPreviewSchemas.entries()) await t.test(`[previews-105-${index + 1}] 旧表形态 ${index + 1}`, async () => {
     await fixture(async ({ db, request, login, restart }) => {
       const originals = snapshot(db()), oldQuestions = db().prepare('SELECT questions FROM assignments WHERE id=33').get().questions;
       const teacher = await login('teacher', teacherPassword), teacher2 = await login('teacher2', teacherPassword);

@@ -78,10 +78,10 @@ async function withPages(run, seed, options = {}) {
     app.db.close(); await rm(dir, { recursive: true, force: true });
   }
 }
-test('页面表单经独立前端代理完成师生全流程（DOM 环境，无视觉渲染）', async t => {
+test('[ui-81] 页面表单经独立前端代理完成师生全流程（DOM 环境，无视觉渲染）', async t => {
   await withPages(async ({ app, base, page, login }) => {
     let teacher, student, other, id;
-    await t.test('静态资源、代理、CSP 和路径隔离', async () => {
+    await t.test('[ui-84] 静态资源、代理、CSP 和路径隔离', async () => {
       for (const path of ['/', '/app.mjs', '/style.css']) {
         const response = await fetch(base + path); assert.equal(response.status, 200);
         assert.ok(response.headers.get('content-security-policy').includes("script-src 'self'"));
@@ -90,7 +90,7 @@ test('页面表单经独立前端代理完成师生全流程（DOM 环境，无�
       assert.equal((await fetch(base + '/api/health')).status, 200);
       assert.equal((await fetch(base + '/api/students')).status, 401);
     });
-    await t.test('教师登录错误提示、创建学生、重复账号错误与发布', async () => {
+    await t.test('[ui-93] 教师登录错误提示、创建学生、重复账号错误与发布', async () => {
       teacher = await page();
       teacher.fill('username', 'teacher'); teacher.fill('password', 'wrong'); teacher.submit('login-form');
       await waitFor(() => teacher.d.querySelector('#login-error').textContent.includes('不正确'), '登录错误');
@@ -113,7 +113,7 @@ test('页面表单经独立前端代理完成师生全流程（DOM 环境，无�
       assert.equal(teacher.d.querySelectorAll('tbody tr').length, 2);
       id = Number(teacher.w.location.hash.split('/').at(-1));
     });
-    await t.test('学生保存、断网重试、未保存离开保护与刷新恢复', async () => {
+    await t.test('[ui-116] 学生保存、断网重试、未保存离开保护与刷新恢复', async () => {
       student = await page(); await login(student, 'ui01', 'Student123!');
       assert.equal(student.d.querySelector('a[href="#/students"]'), null);
       student.click('.student-card');
@@ -140,7 +140,7 @@ test('页面表单经独立前端代理完成师生全流程（DOM 环境，无�
       await waitFor(() => other.d.querySelector('#answer-form'), '另一学生打开作业');
       assert.equal(other.d.querySelector('#answer-0').value, '');
     });
-    await t.test('未完成提示可返回补答、确认提交、逐题反馈及教师统计刷新', async () => {
+    await t.test('[ui-143] 未完成提示可返回补答、确认提交、逐题反馈及教师统计刷新', async () => {
       student.submit('answer-form'); assert.equal(student.d.querySelector('dialog').open, true);
       assert.ok(student.d.querySelector('#submit-missing').textContent.includes('9 题没答'));
       student.click('#cancel-submit'); assert.equal(student.d.querySelector('dialog').open, false);
@@ -162,7 +162,7 @@ test('页面表单经独立前端代理完成师生全流程（DOM 环境，无�
       await login(student, 'ui02', 'Student123!');
       assert.ok(!student.d.querySelector('.student-card').textContent.includes('90'));
     });
-    await t.test('页面加载失败显示重试，避免残留上个账号成绩', async () => {
+    await t.test('[ui-165] 页面加载失败显示重试，避免残留上个账号成绩', async () => {
       student.click('[data-action="logout"]'); await waitFor(() => student.d.querySelector('#login-form'), '退出');
       student.session.failPath = '/assignments';
       await login(student, 'ui01', 'Student123!');
@@ -175,7 +175,7 @@ test('页面表单经独立前端代理完成师生全流程（DOM 环境，无�
   });
 });
 
-test('发布自选题型和题量，20 题续做草稿后答对 19 题显示 95 分', async () => {
+test('[ui-178] 发布自选题型和题量，20 题续做草稿后答对 19 题显示 95 分', async () => {
   await withPages(async ({ app, page, login }) => {
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     assert.deepEqual([...teacher.d.querySelector('[name="category"]').options].map(o => o.value), ['add-sub-20', 'mul-div-20', 'mixed-100', 'composite']);
@@ -214,7 +214,7 @@ test('发布自选题型和题量，20 题续做草稿后答对 19 题显示 95 
   });
 });
 
-test('北京时间发布、页面到点保留答案、逾期存草稿和已交回看', async () => {
+test('[ui-217] 北京时间发布、页面到点保留答案、逾期存草稿和已交回看', async () => {
   const boundary = Date.parse('2026-11-24T12:00:00Z');
   let currentTime = boundary - 60_000;
   await withPages(async ({ app, page, login }) => {
@@ -276,7 +276,7 @@ test('北京时间发布、页面到点保留答案、逾期存草稿和已交�
   }, undefined, { clock: () => currentTime });
 });
 
-test('教师整卷预览、换卷、修改重看与综合练习最后题序一致，学生一卷草稿和95分', async () => {
+test('[ui-279] 教师整卷预览、换卷、修改重看与综合练习最后题序一致，学生一卷草稿和95分', async () => {
   await withPages(async ({ app, page, login }) => {
     app.db.prepare("INSERT INTO classes(name) VALUES('二班')").run();
     for (const [username, classId] of [['pupil', 1], ['zhou', 2]]) app.db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,'student',? FROM users WHERE role='teacher'").run(username, username, classId);
@@ -320,7 +320,7 @@ test('教师整卷预览、换卷、修改重看与综合练习最后题序一�
   });
 });
 
-test('刷新恢复未发布预览，确认断网和回包丢失可重试，其他窗口换卷后旧预览停发', async () => {
+test('[ui-323] 刷新恢复未发布预览，确认断网和回包丢失可重试，其他窗口换卷后旧预览停发', async () => {
   await withPages(async ({ app, page, login }) => {
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     teacher.fill('title', '口诀提高卷'); teacher.fill('category', 'mul-div-20'); teacher.fill('difficulty', 'advanced'); teacher.fill('questionCount', 50);
@@ -351,7 +351,7 @@ test('刷新恢复未发布预览，确认断网和回包丢失可重试，其�
   });
 });
 
-test('旧预览表页面继续确认旧题、换卷及发布综合卷，原作业草稿成绩原样保留', async () => {
+test('[ui-354] 旧预览表页面继续确认旧题、换卷及发布综合卷，原作业草稿成绩原样保留', async () => {
   await withPages(async ({ app, page, login }) => {
     const originals = app.db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all();
     const oldQuestions = JSON.parse(app.db.prepare('SELECT questions FROM assignments WHERE id=33').get().questions);
@@ -373,7 +373,7 @@ test('旧预览表页面继续确认旧题、换卷及发布综合卷，原作�
   }, path => legacyPreviewClass(path, legacyPreviewSchemas[1]));
 });
 
-test('学生错题本跨作业归集，独立订正先隐答案、逐步反馈、重复练习并回看原卷', async () => {
+test('[ui-376] 学生错题本跨作业归集，独立订正先隐答案、逐步反馈、重复练习并回看原卷', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedCorrections(app.db), pupil = await page(); await login(pupil, 'learner', 'Teacher123!');
     const before = app.db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all();
@@ -415,7 +415,7 @@ test('学生错题本跨作业归集，独立订正先隐答案、逐步反馈�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('学生订正 18 − 5 后直接换一道不退位减法，新题独立作答，领取与交答案都可重试', async () => {
+test('[ui-418] 学生订正 18 − 5 后直接换一道不退位减法，新题独立作答，领取与交答案都可重试', async () => {
   await withPages(async ({ app, page, login }) => {
     seedCorrections(app.db);
     const id = publishAssignment(app.db, '减法再练'), original = { a: 18, op: '-', b: 5 };
@@ -487,7 +487,7 @@ test('学生订正 18 − 5 后直接换一道不退位减法，新题独立作�
   });
 });
 
-test('订正断网保留输入、响应丢失重试不重复计次，刷新隐答案且账号之间不串题', async () => {
+test('[ui-490] 订正断网保留输入、响应丢失重试不重复计次，刷新隐答案且账号之间不串题', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedCorrections(app.db), pupil = await page(); await login(pupil, 'learner', 'Teacher123!');
     const path = `#/mistakes/${ids.shared}/1`;
@@ -520,7 +520,7 @@ test('订正断网保留输入、响应丢失重试不重复计次，刷新隐�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('旧班级学生从错题本订正历史混合题，原分数和答案仍可回看', async () => {
+test('[ui-523] 旧班级学生从错题本订正历史混合题，原分数和答案仍可回看', async () => {
   await withPages(async ({ app, page, login }) => {
     const before = app.db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all();
     const pupil = await page(); await login(pupil, 'pupil3', studentPassword); pupil.click('nav a[href="#/mistakes"]');
@@ -550,7 +550,7 @@ function seedRecords(app) {
   return { ...ids, mixed, lin: pupil('lin'), pendingStudent: pupil('pending'), zhou: pupil('zhou'), blank: pupil('blank') };
 }
 
-test('教师转班后能从原班成绩表和新班个人记录打开同一原卷，学生可自行回看', async () => {
+test('[ui-553] 教师转班后能从原班成绩表和新班个人记录打开同一原卷，学生可自行回看', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedRecords(app), teacher = await page();
     await login(teacher, 'teacher', 'Teacher123!');
@@ -586,7 +586,7 @@ test('教师转班后能从原班成绩表和新班个人记录打开同一原�
   });
 });
 
-test('教师在成绩页切班导出对应 Excel，下载失败可在原页重试', async () => {
+test('[ui-589] 教师在成绩页切班导出对应 Excel，下载失败可在原页重试', async () => {
   await withPages(async ({ app, page, login }) => {
     const {a} = seedAnalytics(app.db), teacher = await page();
     await login(teacher,'teacher','Teacher123!');
@@ -620,7 +620,7 @@ test('教师在成绩页切班导出对应 Excel，下载失败可在原页重�
   });
 });
 
-test('教师从成绩姓名查看原卷和未评分草稿，刷新、成绩表与月历往返保持上下文', async () => {
+test('[ui-623] 教师从成绩姓名查看原卷和未评分草稿，刷新、成绩表与月历往返保持上下文', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedRecords(app), teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     const before = app.db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all();
@@ -660,7 +660,7 @@ test('教师从成绩姓名查看原卷和未评分草稿，刷新、成绩表�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('个人练习记录按日期知识点查询、原卷返回保留筛选，同名学生和切班不混入', async () => {
+test('[ui-663] 个人练习记录按日期知识点查询、原卷返回保留筛选，同名学生和切班不混入', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedRecords(app), teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     teacher.click('nav a[href="#/students"]'); await waitFor(() => teacher.d.querySelector('.student-record-link'), '名单记录入口');
@@ -704,7 +704,7 @@ test('个人练习记录按日期知识点查询、原卷返回保留筛选，�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('学生原卷与记录断网可重试，跨班或学生账号不能查看教师记录', async () => {
+test('[ui-707] 学生原卷与记录断网可重试，跨班或学生账号不能查看教师记录', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedRecords(app), teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     teacher.session.failPath = `/assignments/${ids.shared}/students/`;
@@ -724,7 +724,7 @@ test('学生原卷与记录断网可重试，跨班或学生账号不能查看�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('在错题明细勾选部分学生，修改名单后重新预览，补练只在所选学生首页出现', async () => {
+test('[ui-727] 在错题明细勾选部分学生，修改名单后重新预览，补练只在所选学生首页出现', async () => {
   await withPages(async ({ app, page, login }) => {
     const {a,ids,key} = seedAnalytics(app.db);
     app.db.prepare('UPDATE submissions SET answers=?,score=90 WHERE assignment_id=? AND student_id=?')
@@ -779,7 +779,7 @@ function seedCalendar(app) {
   return { shared, pending, other, december };
 }
 
-test('教师月历翻月、日期归类、分班统计与成绩往返保留班级日期', async () => {
+test('[ui-782] 教师月历翻月、日期归类、分班统计与成绩往返保留班级日期', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedCalendar(app), teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     teacher.click('nav a[href="#/calendar"]');
@@ -837,7 +837,7 @@ test('教师月历翻月、日期归类、分班统计与成绩往返保留班�
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('月历断网重试、错误月份和日期、延迟响应不会串班', async () => {
+test('[ui-840] 月历断网重试、错误月份和日期、延迟响应不会串班', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedCalendar(app), teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     const route = id => `#/calendar?classId=${id}&month=2026-11&day=2026-11-24`;
@@ -870,7 +870,7 @@ test('月历断网重试、错误月份和日期、延迟响应不会串班', as
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
 
-test('教师班级学情的加权均分、常错题、逐人原答案、原卷往返和换班范围', async () => {
+test('[ui-873] 教师班级学情的加权均分、常错题、逐人原答案、原卷往返和换班范围', async () => {
   await withPages(async ({ app, page, login }) => {
     const {a,ids} = seedAnalytics(app.db); let teacher = await page(); await login(teacher,'teacher','Teacher123!');
     teacher.click('nav a[href="#/analytics"]'); await waitFor(()=>teacher.d.querySelector('#analytics-filter-form'),'学情入口');
@@ -916,7 +916,7 @@ test('教师班级学情的加权均分、常错题、逐人原答案、原卷�
   },undefined,{clock:()=>Date.parse('2026-11-23T16:05:00Z')});
 });
 
-test('学情无人提交与零分展示、断网重试、无效题号和延迟响应不串班',async()=>{
+test('[ui-919] 学情无人提交与零分展示、断网重试、无效题号和延迟响应不串班',async()=>{
   await withPages(async({app,page,login})=>{
     const {a,ids}=seedAnalytics(app.db), pending=publishAssignment(app.db,'无人交',{classIds:[1]});
     app.db.prepare('UPDATE assignments SET created_at=? WHERE id=?').run('2026-12-01T00:00:00Z',pending);
@@ -949,7 +949,7 @@ test('学情无人提交与零分展示、断网重试、无效题号和延迟�
   });
 });
 
-test('停笔自动保存零答案，保存中继续输入不丢失，旧版草稿版本接续并刷新恢复',async()=>{
+test('[ui-952] 停笔自动保存零答案，保存中继续输入不丢失，旧版草稿版本接续并刷新恢复',async()=>{
   await withPages(async({app,page,login})=>{
     let pupil=await page();await login(pupil,'pupil4',studentPassword);pupil.click('a[href="#/assignment/33"]');await waitFor(()=>pupil.d.querySelector('#answer-form'),'打开旧草稿');
     assert.equal(pupil.d.querySelector('#answer-1').value,'13');assert.equal(app.db.prepare('SELECT draft_revision FROM submissions WHERE assignment_id=33 AND student_id=4').get().draft_revision,17);
@@ -965,7 +965,7 @@ test('停笔自动保存零答案，保存中继续输入不丢失，旧版草�
   },createRevisionClass);
 });
 
-test('单题超范围时自动保存其他题，保存并离开可选择修正或保留原值', async () => {
+test('[ui-968] 单题超范围时自动保存其他题，保存并离开可选择修正或保留原值', async () => {
   await withPages(async ({ app, page, login }) => {
     const { ids } = seedAnalytics(app.db);
     const id = publishAssignment(app.db, '先保存会做的题');
@@ -1005,7 +1005,7 @@ test('单题超范围时自动保存其他题，保存并离开可选择修正�
   });
 });
 
-test('保存并离开等待进行中的写入和最新修改，断网时留在作业页', async () => {
+test('[ui-1008] 保存并离开等待进行中的写入和最新修改，断网时留在作业页', async () => {
   await withPages(async ({ app, page, login }) => {
     const { ids } = seedAnalytics(app.db);
     const id = publishAssignment(app.db, '保存最新修改');
@@ -1041,7 +1041,7 @@ test('保存并离开等待进行中的写入和最新修改，断网时留在�
   });
 });
 
-test('自动保存遇到登录过期，重开浏览器后只有原账号可恢复最新输入', async () => {
+test('[ui-1044] 自动保存遇到登录过期，重开浏览器后只有原账号可恢复最新输入', async () => {
   await withPages(async ({ app, page, login }) => {
     const { ids } = seedAnalytics(app.db);
     const id = publishAssignment(app.db, '重新登录续写');
@@ -1083,7 +1083,7 @@ test('自动保存遇到登录过期，重开浏览器后只有原账号可恢�
   });
 });
 
-test('共享会话切换账号后旧页面的保存被拦截，原账号登录回原卷并处理较新版本', async () => {
+test('[ui-1086] 共享会话切换账号后旧页面的保存被拦截，原账号登录回原卷并处理较新版本', async () => {
   await withPages(async ({ app, page, login }) => {
     const { ids } = seedAnalytics(app.db);
     const id = publishAssignment(app.db, '切换共享会话'), route = `#/assignment/${id}`;
@@ -1115,7 +1115,7 @@ test('共享会话切换账号后旧页面的保存被拦截，原账号登录�
   });
 });
 
-test('登录中断后原卷已提交，恢复时显示批改结果并移除待恢复的答案', async () => {
+test('[ui-1118] 登录中断后原卷已提交，恢复时显示批改结果并移除待恢复的答案', async () => {
   await withPages(async ({ app, page, login }) => {
     const { ids, key } = seedAnalytics(app.db);
     const id = publishAssignment(app.db, '已提交草稿锁定'), route = `#/assignment/${id}`;
@@ -1143,7 +1143,7 @@ test('登录中断后原卷已提交，恢复时显示批改结果并移除待�
   });
 });
 
-test('自动草稿断网和响应丢失保留输入可重试，到截止后仍自动保存且保持未交',async()=>{
+test('[ui-1146] 自动草稿断网和响应丢失保留输入可重试，到截止后仍自动保存且保持未交',async()=>{
   await withPages(async({app,page,login})=>{
     const ids=seedAnalytics(app.db), id=publishAssignment(app.db,'逾期仍自动保存',{dueAt:'2020-01-01T00:00:00Z'}),pupil=await page();await login(pupil,'lin','Teacher123!');
     pupil.click(`a[href="#/assignment/${id}"]`);await waitFor(()=>pupil.d.querySelector('#answer-form'),'打开逾期作业');assert.equal(pupil.d.querySelector('[data-submit]').disabled,true);
@@ -1158,7 +1158,7 @@ test('自动草稿断网和响应丢失保留输入可重试，到截止后仍�
   });
 });
 
-test('两个窗口的自动草稿冲突暂停保存，保留本页答案或载入新草稿须明确选择',async()=>{
+test('[ui-1161] 两个窗口的自动草稿冲突暂停保存，保留本页答案或载入新草稿须明确选择',async()=>{
   await withPages(async({app,page,login})=>{
     const ids=seedAnalytics(app.db),id=publishAssignment(app.db,'两窗口草稿'),first=await page();await login(first,'lin','Teacher123!');first.click(`a[href="#/assignment/${id}"]`);await waitFor(()=>first.d.querySelector('#answer-form'),'第一窗口');
     const second=await page(first.session,`#/assignment/${id}`);first.fill('answer-0',0);await waitFor(()=>first.d.querySelector('#save-state').textContent.startsWith('已保存'),'先保存');
@@ -1171,7 +1171,7 @@ test('两个窗口的自动草稿冲突暂停保存，保留本页答案或载�
   });
 });
 
-test('50 题交卷确认按顺序列出漏题，点击题号可直接补答，填 0 后更新清单', async () => {
+test('[ui-1174] 50 题交卷确认按顺序列出漏题，点击题号可直接补答，填 0 后更新清单', async () => {
   await withPages(async ({ app, page, login }) => {
     seedAnalytics(app.db);
     const id = publishAssignment(app.db, '查找漏题', { questionCount: 50 });
@@ -1214,7 +1214,7 @@ test('50 题交卷确认按顺序列出漏题，点击题号可直接补答，�
   });
 });
 
-test('漏题确认可返回补答，自动保存期间交卷顺序正确，80分原卷与错题本明确标注漏答',async()=>{
+test('[ui-1217] 漏题确认可返回补答，自动保存期间交卷顺序正确，80分原卷与错题本明确标注漏答',async()=>{
   await withPages(async({app,page,login})=>{
     const ids=seedAnalytics(app.db),id=publishAssignment(app.db,'先交会做的题'),questions=JSON.parse(app.db.prepare('SELECT questions FROM assignments WHERE id=?').get(id).questions),pupil=await page();await login(pupil,'lin','Teacher123!');
     pupil.click(`a[href="#/assignment/${id}"]`);await waitFor(()=>pupil.d.querySelector('#answer-form'),'打开练习');questions.slice(0,8).forEach((q,i)=>pupil.fill(`answer-${i}`,solution(q)));
@@ -1231,7 +1231,7 @@ test('漏题确认可返回补答，自动保存期间交卷顺序正确，80分
   });
 });
 
-test('学生自行改密与教师按学号重设同名学生，提示、权限、重新登录和草稿保留', async () => {
+test('[ui-1234] 学生自行改密与教师按学号重设同名学生，提示、权限、重新登录和草稿保留', async () => {
   await withPages(async ({ app, page, login }) => {
     const ids = seedAnalytics(app.db), pupil = await page(); await login(pupil,'lin','Teacher123!');
     pupil.click('nav a[href="#/password"]');await waitFor(()=>pupil.d.querySelector('#password-form'),'学生改密');
@@ -1251,7 +1251,7 @@ test('学生自行改密与教师按学号重设同名学生，提示、权限�
   });
 });
 
-test('名单文件上传、逐行反馈、刷新名单与前导零账号登录', async () => {
+test('[ui-1254] 名单文件上传、逐行反馈、刷新名单与前导零账号登录', async () => {
   await withPages(async ({ app, base, page, login }) => {
     app.db.prepare("INSERT INTO classes(name) VALUES('二班')").run();
     app.db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT 'old01','原学生',password_hash,'student',2 FROM users WHERE role='teacher'").run();
@@ -1291,7 +1291,7 @@ test('名单文件上传、逐行反馈、刷新名单与前导零账号登录',
   });
 });
 
-test('导入后按姓名和学号搜索当前班，换班不混入同名学生，清空恢复全班', async () => {
+test('[ui-1294] 导入后按姓名和学号搜索当前班，换班不混入同名学生，清空恢复全班', async () => {
   await withPages(async ({ app, page, login }) => {
     app.db.prepare("INSERT INTO classes(name) VALUES('二班')").run();
     for (const [username, name] of [['10223', '张宁'], ['10224', '小林']]) app.db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,'student',2 FROM users WHERE role='teacher'").run(username, name);
@@ -1324,7 +1324,7 @@ test('导入后按姓名和学号搜索当前班，换班不混入同名学生�
   });
 });
 
-test('班级页面建班分配学生、同卷发布和切班成绩互不混入', async () => {
+test('[ui-1327] 班级页面建班分配学生、同卷发布和切班成绩互不混入', async () => {
   await withPages(async ({ app, page, login }) => {
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!'); teacher.click('a[href="#/students"]');
     await waitFor(() => teacher.d.querySelector('#class-form'), '班级管理');
@@ -1365,7 +1365,7 @@ test('班级页面建班分配学生、同卷发布和切班成绩互不混入',
   });
 });
 
-test('混合练习表单按年级选择知识点与提高难度', async () => {
+test('[ui-1368] 混合练习表单按年级选择知识点与提高难度', async () => {
   await withPages(async ({ app, page, login }) => {
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
     assert.equal(teacher.d.querySelector('#practice-fields').hidden, true);
@@ -1384,7 +1384,7 @@ test('混合练习表单按年级选择知识点与提高难度', async () => {
   });
 });
 
-test('我的作业分组并按本人实际截止排序，已交优先于到期状态，打开首页时到点自动移组', async () => {
+test('[ui-1387] 我的作业分组并按本人实际截止排序，已交优先于到期状态，打开首页时到点自动移组', async () => {
   const start = Date.parse('2026-11-24T11:00:00Z');
   let now = start;
   const stamp = minutes => new Date(start + minutes * 60_000).toISOString();
@@ -1426,7 +1426,7 @@ test('我的作业分组并按本人实际截止排序，已交优先于到期�
   }, undefined, { clock: () => now });
 });
 
-test('教师打开限时成绩表后能获知新开始的计时，每名学生到点单独标明不能提交', async () => {
+test('[ui-1429] 教师打开限时成绩表后能获知新开始的计时，每名学生到点单独标明不能提交', async () => {
   let now = Date.parse('2026-11-24T11:00:00Z');
   await withPages(async ({ app, page, login }) => {
     const { ids } = seedAnalytics(app.db);
@@ -1456,7 +1456,7 @@ test('教师打开限时成绩表后能获知新开始的计时，每名学生�
   }, undefined, { clock: () => now });
 });
 
-test('个人限时页面：开始后倒计时、刷新续计、到时保留答案与保存草稿', async () => {
+test('[ui-1459] 个人限时页面：开始后倒计时、刷新续计、到时保留答案与保存草稿', async () => {
   let current = Date.parse('2026-11-24T11:00:00Z');
   await withPages(async ({ app, page, login }) => {
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!');
@@ -1484,7 +1484,7 @@ test('个人限时页面：开始后倒计时、刷新续计、到时保留答�
   }, undefined, { clock: () => current });
 });
 
-test('INC-001 师生页面显示历史算式、续做混合草稿并回看批改', async () => {
+test('[ui-1487] INC-001 师生页面显示历史算式、续做混合草稿并回看批改', async () => {
   await withPages(async ({ page, login }) => {
     const teacher = await page(), pupil = await page();
     await login(teacher, 'teacher', teacherPassword);

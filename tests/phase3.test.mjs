@@ -37,7 +37,7 @@ async function fixture(run) {
   } finally { await stop(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('转班后按发布时班级查原卷和成绩，多班同卷只计一次，新班的个人记录保留老卷', async () => {
+test('[phase3-40] 转班后按发布时班级查原卷和成绩，多班同卷只计一次，新班的个人记录保留老卷', async () => {
   await fixture(async ({ request, teacher, student, restart }) => {
     const other = (await request('/classes', teacher, 'POST', { name: '二班' })).body.id;
     const rain = await student('xiaoyu', 1), classmate = await student('classmate', other);
@@ -79,7 +79,7 @@ test('转班后按发布时班级查原卷和成绩，多班同卷只计一次�
   });
 });
 
-test('旧多班库升级恢复单班原卷，无法归班的同卷保留个人记录，重复启动不改归属', async () => {
+test('[phase3-82] 旧多班库升级恢复单班原卷，无法归班的同卷保留个人记录，重复启动不改归属', async () => {
   await fixture(async ({ db, request, teacher, student, restart }) => {
     const second = (await request('/classes', teacher, 'POST', { name: '二班' })).body.id;
     const third = (await request('/classes', teacher, 'POST', { name: '三班' })).body.id;
@@ -105,7 +105,7 @@ test('旧多班库升级恢复单班原卷，无法归班的同卷保留个人�
   });
 });
 
-test('个人限时：独立起点、幂等开始、全班截止取较早者及重启恢复', async () => {
+test('[phase3-108] 个人限时：独立起点、幂等开始、全班截止取较早者及重启恢复', async () => {
   await fixture(async ({ request, teacher, student, time, restart }) => {
     const lin = await student('lin'), zhou = await student('zhou');
     for (const value of [0, -1, 1.5, 1441, '20', true]) assert.equal((await request('/assignments', teacher, 'POST', { title: '非法限时', timeLimitMinutes: value })).status, 400);
@@ -161,7 +161,7 @@ test('个人限时：独立起点、幂等开始、全班截止取较早者及�
   });
 });
 
-test('知识点生成：基础2步、提高3步，整除范围与每一步实际运算', () => {
+test('[phase3-164] 知识点生成：基础2步、提高3步，整除范围与每一步实际运算', () => {
   const inspect = q => {
     if (typeof q === 'number') { assert.ok(Number.isInteger(q) && q > 0 && q <= 100); return { answer: q, steps: 0 }; }
     const a = inspect(q.a), b = inspect(q.b);
@@ -188,7 +188,7 @@ test('知识点生成：基础2步、提高3步，整除范围与每一步实际
   }
 });
 
-test('混合题配置经API校验并持久保存，年级知识点与难度可回看', async () => {
+test('[phase3-191] 混合题配置经API校验并持久保存，年级知识点与难度可回看', async () => {
   await fixture(async ({ request, teacher, restart }) => {
     const catalog = await request('/practice-options', teacher); assert.equal(catalog.status, 200);
     for (const input of [{ grade: 0 }, { grade: '3' }, { knowledgePoints: [] }, { knowledgePoints: ['unknown'] }, { grade: 1, knowledgePoints: ['parentheses'] }, { knowledgePoints: ['precedence', 'precedence'] }, { difficulty: null }, { difficulty: 'hard' }]) {
@@ -203,7 +203,7 @@ test('混合题配置经API校验并持久保存，年级知识点与难度可�
   });
 });
 
-test('多班作业权限、同卷发布、分班统计与重启隔离', async () => {
+test('[phase3-206] 多班作业权限、同卷发布、分班统计与重启隔离', async () => {
   await fixture(async ({ request, teacher, student, restart }) => {
     assert.equal((await request('/classes/1', teacher, 'PUT', { name: '一班' })).status, 200);
     const second = (await request('/classes', teacher, 'POST', { name: '二班' })).body;

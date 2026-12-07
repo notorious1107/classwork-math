@@ -5,7 +5,7 @@ import { withLearning } from './learning-fixture.mjs';
 import { seedAnalytics } from './analytics-fixture.mjs';
 import { publishAssignment } from '../backend/store.mjs';
 
-test('成绩工作簿按作业和班级导出，保留文本学号、数字零分和未交空单元格', async () => {
+test('[grade-export-8] 成绩工作簿按作业和班级导出，保留文本学号、数字零分和未交空单元格', async () => {
   await withLearning(async ({ db, login, port, request }) => {
     const { a, b, ids } = seedAnalytics(db()), teacher = await login('teacher');
     db().prepare("UPDATE users SET username='00000123',name='=1+1' WHERE id=?").run(ids.blank);

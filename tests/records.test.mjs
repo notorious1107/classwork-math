@@ -24,7 +24,7 @@ async function withRecords(run, seed) {
   finally { app.server.closeAllConnections(); await new Promise(resolve => app.server.close(resolve)); app.db.close(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('教师按成绩名单读取原卷、已交逐题对错和未评分草稿，学生不能读取教师接口', async () => {
+test('[records-27] 教师按成绩名单读取原卷、已交逐题对错和未评分草稿，学生不能读取教师接口', async () => {
   await withRecords(async ({ db, request, login }) => {
     db.prepare("INSERT INTO classes(name) VALUES('二班')").run();
     for (const [username, classId] of [['lin', 1], ['draft', 1], ['blank', 1], ['zhou', 2]]) db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,'student',? FROM users WHERE role='teacher'").run(username, username, classId);
@@ -69,7 +69,7 @@ test('教师按成绩名单读取原卷、已交逐题对错和未评分草稿�
   });
 });
 
-test('学生记录以北京时间发布日期筛选日期及知识点，兼容旧班级和已有难度题量字段', async () => {
+test('[records-72] 学生记录以北京时间发布日期筛选日期及知识点，兼容旧班级和已有难度题量字段', async () => {
   await withRecords(async ({ db, request, login }) => {
     const teacher = await login('teacher', teacherPassword);
     db.prepare("INSERT INTO classes(name) VALUES('二班')").run();

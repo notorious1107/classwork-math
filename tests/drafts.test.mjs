@@ -9,7 +9,7 @@ async function newClass({request,login,db}) {
   const teacher=await login('teacher'); await request('/students',teacher,'POST',{username:'pupil',name:'小林',password:'Student123!'});
   return {teacher,pupil:await login('pupil','Student123!'),id:publishAssignment(db(),'自动存草稿')};
 }
-test('草稿版本防止旧窗口覆盖，响应丢失可重试，交卷锁定和会话重设后慢请求不再写入',async()=>{
+test('[drafts-12] 草稿版本防止旧窗口覆盖，响应丢失可重试，交卷锁定和会话重设后慢请求不再写入',async()=>{
   await withLearning(async ctx=>{
     const {request,db,port}=ctx,{teacher,pupil,id}=await newClass(ctx), path=`/assignments/${id}`, answers=[0,...Array(9).fill(null)];
     const save=(values,revision)=>request(path+'/draft',pupil,'PUT',{answers:values,draftRevision:revision});
@@ -33,7 +33,7 @@ test('草稿版本防止旧窗口覆盖，响应丢失可重试，交卷锁定�
   });
 });
 
-test('旧库已有draft_revision保留版本和原草稿，可继续保存并重启；无版本旧草稿默认从零接续',async()=>{
+test('[drafts-36] 旧库已有draft_revision保留版本和原草稿，可继续保存并重启；无版本旧草稿默认从零接续',async()=>{
   for(const seed of [createRevisionClass,createHistoryClass])await withLearning(async({request,login,db,restart})=>{
     const teacher=await login('teacher',teacherPassword), pupil=await login('pupil4',studentPassword),before=snapshot(db());
     const original=(await request('/assignments/33',pupil)).body,revision=seed===createRevisionClass?17:0;
@@ -45,7 +45,7 @@ test('旧库已有draft_revision保留版本和原草稿，可继续保存并重
   },seed);
 });
 
-test('晚到的旧版本草稿不能覆盖另一窗口刚保存的新答案',async()=>{
+test('[drafts-48] 晚到的旧版本草稿不能覆盖另一窗口刚保存的新答案',async()=>{
   await withLearning(async ctx=>{
     const {request,port}=ctx,{pupil,id}=await newClass(ctx),older=[0,...Array(9).fill(null)],newer=[5,...Array(9).fill(null)],input=JSON.stringify({answers:older,draftRevision:0});
     let finish;const slow=new Promise((resolve,reject)=>{
@@ -56,7 +56,7 @@ test('晚到的旧版本草稿不能覆盖另一窗口刚保存的新答案',asy
   });
 });
 
-test('确认漏题交卷按总题数评分，原卷、错题本、班级分析识别漏答，截止后仍可存草稿',async()=>{
+test('[drafts-59] 确认漏题交卷按总题数评分，原卷、错题本、班级分析识别漏答，截止后仍可存草稿',async()=>{
   await withLearning(async ctx=>{
     const {request,db,now,restart}=ctx,{teacher,pupil,id}=await newClass(ctx),path=`/assignments/${id}`;
     const key=JSON.parse(db().prepare('SELECT questions FROM assignments WHERE id=?').get(id).questions).map(solution),answers=[...key.slice(0,8),null,null];

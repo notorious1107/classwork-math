@@ -8,7 +8,7 @@ import { createApp } from '../backend/app.mjs';
 import { generateQuestions, solution } from '../backend/store.mjs';
 import { createHistoryClass, historyAssignments, historyDraft, snapshot, studentPassword, teacherPassword } from './history-fixture.mjs';
 
-test('题目符合范围、配比与去重规则', () => {
+test('[api-11] 题目符合范围、配比与去重规则', () => {
   for (let round = 0; round < 100; round++) {
     const questions = generateQuestions();
     assert.equal(questions.length, 10);
@@ -20,7 +20,7 @@ test('题目符合范围、配比与去重规则', () => {
   }
 });
 
-test('三种题型的所有题量均为不重复整数题，混合题包含四则与括号', () => {
+test('[api-23] 三种题型的所有题量均为不重复整数题，混合题包含四则与括号', () => {
   const evaluate = (q, max, ops) => {
     if (typeof q === 'number') { assert.ok(Number.isInteger(q) && q >= 0 && q <= max); return q; }
     ops.add(q.op);
@@ -43,7 +43,7 @@ test('三种题型的所有题量均为不重复整数题，混合题包含四�
   }
 });
 
-test('可选题型题量：12/20 草稿重启恢复、比例评分及错误参数', async t => {
+test('[api-46] 可选题型题量：12/20 草稿重启恢复、比例评分及错误参数', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-options-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   let app, request, login;
@@ -104,7 +104,7 @@ function apiClient(base) {
   return { request, login };
 }
 
-test('北京时间截止：精确边界、逾期草稿、已交回看及持久化', async t => {
+test('[api-107] 北京时间截止：精确边界、逾期草稿、已交回看及持久化', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-deadline-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const dueAt = '2026-11-24T12:00:00.000Z', boundary = Date.parse(dueAt);
@@ -124,7 +124,7 @@ test('北京时间截止：精确边界、逾期草稿、已交回看及持久�
       pupils.push(await login(username, 'Student123!'));
     }
     const publish = data => request('/api/assignments', { method: 'POST', cookie: teacher, data: { title: '限时作业', ...data } });
-    await t.test('显式时区转换，空值和错误日期校验', async () => {
+    await t.test('[api-127] 显式时区转换，空值和错误日期校验', async () => {
       for (const value of [true, 123, [], 'tomorrow', '2026-11-24T20:00', '2026-02-30T20:00+08:00', '2026-11-24T24:00+08:00', '2026-11-24T20:60+08:00', '2026-11-24T20:00+24:00', '2026-11-23T20:00+08:00']) {
         assert.equal((await publish({ dueAt: value })).status, 400, String(value));
       }
@@ -140,7 +140,7 @@ test('北京时间截止：精确边界、逾期草稿、已交回看及持久�
     const published = await publish({ category: 'mixed-100', questionCount: 20, dueAt: '2026-11-24T20:00+08:00' });
     const path = `/api/assignments/${published.body.id}`, answers = published.body.questions.map(solution);
     const partial = answers.map((v, i) => i < 12 ? v : null);
-    await t.test('截止前 1 毫秒可提交，正好到点未交者被拦截', async () => {
+    await t.test('[api-143] 截止前 1 毫秒可提交，正好到点未交者被拦截', async () => {
       currentTime = boundary - 1;
       const wrong = answers.map((v, i) => i === 0 ? (v + 1) % 101 : v);
       const early = await request(path + '/submit', { method: 'POST', cookie: pupils[0], data: { answers: wrong } });
@@ -158,7 +158,7 @@ test('北京时间截止：精确边界、逾期草稿、已交回看及持久�
       assert.equal(late.isClosed, true); assert.equal(late.submittedAt, null); assert.equal(late.score, null); assert.equal(late.results, undefined);
       assert.deepEqual(late.answers, partial);
     });
-    await t.test('逾期草稿仍可保存，重启后未交计数和原成绩保持', async () => {
+    await t.test('[api-161] 逾期草稿仍可保存，重启后未交计数和原成绩保持', async () => {
       currentTime = boundary + 1;
       const saved = await request(path + '/draft', { method: 'PUT', cookie: pupils[1], data: { answers } });
       assert.equal(saved.status, 200); assert.equal(saved.body.score, null); assert.equal(saved.body.submittedAt, null);
@@ -181,7 +181,7 @@ test('北京时间截止：精确边界、逾期草稿、已交回看及持久�
       assert.equal((await request(path + '/submit', { method: 'POST', cookie: newcomer, data: { answers } })).status, 409);
       assert.equal((await request(path + '/report', { cookie: teacher })).body.pending, 3);
     });
-    await t.test('慢请求跨过截止时刻，提交被拒但草稿仍可写入', async () => {
+    await t.test('[api-184] 慢请求跨过截止时刻，提交被拒但草稿仍可写入', async () => {
       currentTime = boundary - 1000;
       const work = (await publish({ dueAt })).body, payload = JSON.stringify({ answers: work.questions.map(solution) });
       for (const [action, method, expected] of [['submit', 'POST', 409], ['draft', 'PUT', 200]]) {
@@ -206,7 +206,7 @@ test('北京时间截止：精确边界、逾期草稿、已交回看及持久�
   } finally { await stop(); }
 });
 
-test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => {
+test('[api-209] 真实 HTTP 师生流程、权限、统计与重启持久化', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-test-'));
   const dbPath = join(dir, 'test.sqlite');
   let app, base, request, login;
@@ -224,7 +224,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
   let teacher, alice, bob, id, correct;
   await start();
   try {
-    await t.test('登录、身份与来源保护', async () => {
+    await t.test('[api-227] 登录、身份与来源保护', async () => {
       assert.equal((await request('/api/assignments')).status, 401);
       assert.equal((await request('/api/login', { method: 'POST', data: { username: 'teacher', password: 'bad' } })).status, 401);
       assert.equal((await request('/api/login', { method: 'POST', data: { username: 'teacher', password: 'Teacher123!' }, headers: { Origin: 'https://other.example' } })).status, 403);
@@ -232,7 +232,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       assert.equal((await request('/api/me', { cookie: teacher })).body.role, 'teacher');
       assert.equal((await request('/api/students', { cookie: teacher })).body.length, 0);
     });
-    await t.test('教师创建学生、校验与重名处理', async () => {
+    await t.test('[api-235] 教师创建学生、校验与重名处理', async () => {
       for (const [username, name] of [['alice', '小雨'], ['bob', '小明']]) {
         assert.equal((await request('/api/students', { method: 'POST', cookie: teacher,
           data: { username, name, password: 'Student123!' } })).status, 201);
@@ -246,7 +246,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       assert.equal((await request('/api/students', { method: 'POST', cookie: alice,
         data: { username: 'evil', name: '越权', password: 'Student123!' } })).status, 403);
     });
-    await t.test('发布并展示十道题，禁止学生发布和读取全班成绩', async () => {
+    await t.test('[api-249] 发布并展示十道题，禁止学生发布和读取全班成绩', async () => {
       const published = await request('/api/assignments', { method: 'POST', cookie: teacher, data: { title: '第一次数学练习' } });
       assert.equal(published.status, 201); id = published.body.id;
       correct = published.body.questions.map(solution);
@@ -259,7 +259,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       assert.equal(view.students, undefined); assert.equal(view.score, null);
       assert.equal((await request('/api/assignments/9999', { cookie: alice })).status, 404);
     });
-    await t.test('草稿持久化、按会话隔离且不信任 student_id', async () => {
+    await t.test('[api-262] 草稿持久化、按会话隔离且不信任 student_id', async () => {
       const partial = [correct[0], ...Array(9).fill(null)];
       const saved = await request(`/api/assignments/${id}/draft`, { method: 'PUT', cookie: alice, data: { answers: partial, student_id: 3 } });
       assert.equal(saved.status, 200); assert.ok(saved.body.savedAt); assert.equal(saved.body.results, undefined);
@@ -271,7 +271,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
         assert.equal((await request(`/api/assignments/${id}/draft`, { method: 'PUT', cookie: alice, data: { answers } })).status, 400);
       }
     });
-    await t.test('服务器评分、重复提交、锁定答案及平均分', async () => {
+    await t.test('[api-274] 服务器评分、重复提交、锁定答案及平均分', async () => {
       const wrong = [...correct]; wrong[0] = correct[0] === 20 ? 19 : correct[0] + 1;
       const submitted = await request(`/api/assignments/${id}/submit`, { method: 'POST', cookie: alice, data: { answers: wrong, score: 100 } });
       assert.equal(submitted.body.score, 90); assert.equal(submitted.body.results[0].correct, false);
@@ -287,7 +287,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       const list = (await request('/api/assignments', { cookie: bob })).body;
       assert.equal(list[0].score, 100); assert.equal(list[0].students, undefined);
     });
-    await t.test('新学生可见历史作业，统计计入当前名单', async () => {
+    await t.test('[api-290] 新学生可见历史作业，统计计入当前名单', async () => {
       await request('/api/students', { method: 'POST', cookie: teacher, data: { username: 'carol', name: '小红', password: 'Student123!' } });
       const carol = await login('carol', 'Student123!');
       assert.equal((await request('/api/assignments', { cookie: carol })).body.length, 1);
@@ -295,7 +295,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       assert.equal(report.total, 3); assert.equal(report.pending, 1); assert.equal(report.average, 95);
       await request(`/api/assignments/${id}/draft`, { method: 'PUT', cookie: carol, data: { answers: [1, ...Array(9).fill(null)] } });
     });
-    await t.test('重开无类别列的首版旧库，保留账号、会话、题目、草稿及成绩', async () => {
+    await t.test('[api-298] 重开无类别列的首版旧库，保留账号、会话、题目、草稿及成绩', async () => {
       app.db.exec('ALTER TABLE assignments DROP COLUMN category');
       app.db.exec('ALTER TABLE assignments DROP COLUMN due_at');
       const before = snapshot(app.db);
@@ -310,7 +310,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
       assert.equal((await request(`/api/assignments/${id}`, { cookie: carol })).body.answers[0], 1);
       assert.equal((await request(`/api/assignments/${id}`, { cookie: alice })).body.score, 90);
     });
-    await t.test('延迟到达的草稿和重复提交不能覆盖已交结果', async () => {
+    await t.test('[api-313] 延迟到达的草稿和重复提交不能覆盖已交结果', async () => {
       const published = await request('/api/assignments', { method: 'POST', cookie: teacher, data: { title: '并发提交检查' } });
       assert.equal(published.status, 201); assert.equal(published.body.category, 'add-sub-20');
       const raceId = published.body.id;
@@ -340,7 +340,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
         } finally { slow.destroy(); }
       }
     });
-    await t.test('退出注销服务端会话，密码不明文保存', async () => {
+    await t.test('[api-343] 退出注销服务端会话，密码不明文保存', async () => {
       const row = app.db.prepare("SELECT password_hash FROM users WHERE username='alice'").get();
       assert.ok(!row.password_hash.includes('Student123!'));
       assert.equal((await request('/api/logout', { method: 'POST', cookie: alice })).status, 200);
@@ -351,7 +351,7 @@ test('真实 HTTP 师生流程、权限、统计与重启持久化', async t => 
   } finally { await stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test('INC-001 已有班级在合成迁移库副本上继续使用', async t => {
+test('[api-354] INC-001 已有班级在合成迁移库副本上继续使用', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-import-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const backup = join(dir, 'backup.sqlite'), dbPath = join(dir, 'class.sqlite');
@@ -364,7 +364,7 @@ test('INC-001 已有班级在合成迁移库副本上继续使用', async t => {
     const teacher = await login('teacher', teacherPassword);
     const students = [];
     for (const id of [2, 3, 4]) students.push(await login(`pupil${id}`, studentPassword));
-    await t.test('原密码可登录，三份原题、六条成绩与一份草稿按原值读取', async () => {
+    await t.test('[api-367] 原密码可登录，三份原题、六条成绩与一份草稿按原值读取', async () => {
       const roster = await request('/api/students', { cookie: teacher });
       assert.deepEqual(roster.body.map(s => s.username), ['pupil2', 'pupil3', 'pupil4']);
       const list = await request('/api/assignments', { cookie: teacher });
@@ -395,7 +395,7 @@ test('INC-001 已有班级在合成迁移库副本上继续使用', async t => {
       assert.deepEqual(db.prepare('SELECT difficulty,question_count FROM assignments ORDER BY id').all().map(a => [a.difficulty, a.question_count]), [['basic', 10], ['advanced', 10], [null, 10]]);
     });
     const cookie = students[2];
-    await t.test('混合题草稿续答、范围校验、提交与教师汇总', async () => {
+    await t.test('[api-398] 混合题草稿续答、范围校验、提交与教师汇总', async () => {
       const path = '/api/assignments/33';
       const get = async () => (await request(path, { cookie })).body;
       const put = answers => request(path + '/draft', { method: 'PUT', cookie, data: { answers } });
@@ -419,7 +419,7 @@ test('INC-001 已有班级在合成迁移库副本上继续使用', async t => {
       assert.deepEqual(report.students.map(s => s.score), [80, 70, 90]);
       assert.equal(report.average, 80);
     });
-    await t.test('未开始的乘除题仍校验 0–20，新发布仍是十道加减', async () => {
+    await t.test('[api-422] 未开始的乘除题仍校验 0–20，新发布仍是十道加减', async () => {
       const path = '/api/assignments/22';
       const blank = (await request(path, { cookie })).body;
       assert.deepEqual(blank.answers, Array(10).fill(null)); assert.equal(blank.answerMax, 20);
@@ -437,7 +437,7 @@ test('INC-001 已有班级在合成迁移库副本上继续使用', async t => {
       assert.deepEqual(after.assignments.slice(0, 3), before.assignments);
       assert.deepEqual(after.submissions.filter(s => s.student_id !== 4), before.submissions.filter(s => s.submitted_at));
     });
-    await t.test('旧班分班后原账号仍能回看历史成绩，旧题与原难度字段保持', async () => {
+    await t.test('[api-440] 旧班分班后原账号仍能回看历史成绩，旧题与原难度字段保持', async () => {
       const assignmentsBefore = snapshot(db).assignments;
       const second = await request('/api/classes', { method: 'POST', cookie: teacher, data: { name: '二班' } });
       assert.equal(second.status, 201);

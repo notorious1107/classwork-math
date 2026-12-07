@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createApp } from '../backend/app.mjs';
 import { solution } from '../backend/store.mjs';
 
-test('教师月历按北京时间发布日期归类、分班统计、月界和闰年，读取不改原数据', async () => {
+test('[calendar-9] 教师月历按北京时间发布日期归类、分班统计、月界和闰年，读取不改原数据', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-calendar-'));
   const app = await createApp({ dbPath: join(dir, 'test.sqlite'), clock: () => Date.parse('2026-11-24T04:00:00Z') });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));

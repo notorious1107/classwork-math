@@ -27,7 +27,7 @@ async function withAnalytics(run, legacy=false) {
 }
 const range = '/analytics?classId=1&from=2026-11-17&to=2026-11-19';
 
-test('补练保持加减进退位、乘除运算和混合运算的括号结构，卷内无原题或重复算式', () => {
+test('[analytics-30] 补练保持加减进退位、乘除运算和混合运算的括号结构，卷内无原题或重复算式', () => {
   for (const [a,op,b] of [[18,'−',5],[11,'-',9],[6,'＋',8],[2,'+',4],[4,'×',3],[18,'÷',3]]) {
     const source = {a,op,b}, questions = binaryVariants(source,'advanced',5);
     const expressions = questions.map(q=>formatExpression(q));
@@ -46,7 +46,7 @@ test('补练保持加减进退位、乘除运算和混合运算的括号结构�
   }
 });
 
-test('从常错题点名预览再发布，原卷与普通预览独立，定向权限覆盖列表、读写与后来入班学生', async () => {
+test('[analytics-49] 从常错题点名预览再发布，原卷与普通预览独立，定向权限覆盖列表、读写与后来入班学生', async () => {
   await withAnalytics(async ({ db, request, login }) => {
     const {ids,a} = seedAnalytics(db), teacher = await login(), lin = await login('lin'), nan = await login('nan');
     const draftPupil = await login('draft'), outsider = await login('zhou');
@@ -97,7 +97,7 @@ test('从常错题点名预览再发布，原卷与普通预览独立，定向�
   });
 });
 
-test('班级学情按原分数逐份加权，逐题区分答错、漏答、未交和数字零；订正不改变首次统计', async()=> {
+test('[analytics-100] 班级学情按原分数逐份加权，逐题区分答错、漏答、未交和数字零；订正不改变首次统计', async()=> {
   await withAnalytics(async({db,request,login})=>{
     const {ids,a,b} = seedAnalytics(db), teacher = await login(), student = await login('lin');
     const before = snapshot(db);
@@ -129,7 +129,7 @@ test('班级学情按原分数逐份加权，逐题区分答错、漏答、未�
   });
 });
 
-test('学情按北京时间发布日期包含起止日，默认最近七日；空均分和零分不同，筛选严格校验',async()=>{
+test('[analytics-132] 学情按北京时间发布日期包含起止日，默认最近七日；空均分和零分不同，筛选严格校验',async()=>{
   await withAnalytics(async({db,request,login})=>{
     const {a,b,ids}=seedAnalytics(db), teacher=await login();
     for(const [stamp,title] of [['2026-11-16T15:59:59.999Z','范围前'],['2026-11-19T16:00:00Z','范围后']]){
@@ -152,7 +152,7 @@ test('学情按北京时间发布日期包含起止日，默认最近七日；�
   });
 });
 
-test('20题综合卷与50题括号卷按实际题量统计，第50题订正不影响首次答案',async()=>{
+test('[analytics-155] 20题综合卷与50题括号卷按实际题量统计，第50题订正不影响首次答案',async()=>{
   await withAnalytics(async({db,request,login})=>{
     seedAnalytics(db);const teacher=await login(), pupil=await login('lin'), papers=[];
     for(const options of [{category:'composite',selectedCategories:['add-sub-20','mul-div-20','mixed-100'],questionCount:20},{category:'mixed-100',questionCount:50,grade:3,knowledgePoints:['parentheses'],difficulty:'advanced'}]){
@@ -172,7 +172,7 @@ test('20题综合卷与50题括号卷按实际题量统计，第50题订正不�
   });
 });
 
-test('迁入旧班的难度、题量、草稿、原成绩保持不变，转班后历史名单与旧报告一致',async()=>{
+test('[analytics-175] 迁入旧班的难度、题量、草稿、原成绩保持不变，转班后历史名单与旧报告一致',async()=>{
   await withAnalytics(async({db,request,login})=>{
     db.prepare("INSERT INTO classes(name) VALUES('二班')").run();db.prepare('UPDATE users SET class_id=2 WHERE id=2').run();
     db.prepare('UPDATE assignments SET question_count=50 WHERE id=33').run();

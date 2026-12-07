@@ -11,7 +11,7 @@ import { solution, publishAssignment } from '../backend/store.mjs';
 import { createHistoryClass, historyAssignments, studentPassword, teacherPassword } from './history-fixture.mjs';
 import { seedCorrections } from './correction-fixture.mjs';
 import { legacyPreviewClass, legacyPreviewSchemas } from './preview-fixture.mjs';
-import { seedAnalytics } from './analytics-fixture.mjs';
+import { seedAnalytics } from './fixtures/analytics.mjs';
 import { createRevisionClass } from './learning-fixture.mjs';
 
 const html = await readFile(new URL('../frontend/index.html', import.meta.url), 'utf8');

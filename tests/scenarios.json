@@ -523,7 +523,7 @@
     {
       "id": "grade-export-8",
       "layer": "http",
-      "file": "tests/grade-export.test.mjs",
+      "file": "tests/http/export.test.mjs",
       "expectation": "成绩工作簿按作业和班级导出，保留文本学号、数字零分和未交空单元格",
       "parent": null,
       "origin": {

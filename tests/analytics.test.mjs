@@ -7,7 +7,7 @@ import { createApp } from '../backend/app.mjs';
 import { formatExpression, publishAssignment, solution } from '../backend/store.mjs';
 import { addSubPracticeKind, binaryVariants } from '../backend/papers.mjs';
 import { mixedVariants } from '../backend/questions.mjs';
-import { seedAnalytics } from './analytics-fixture.mjs';
+import { seedAnalytics } from './fixtures/analytics.mjs';
 import { createHistoryClass, teacherPassword, snapshot } from './history-fixture.mjs';
 
 async function withAnalytics(run, legacy=false) {

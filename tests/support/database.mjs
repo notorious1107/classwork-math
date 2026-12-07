@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openStore } from '../../backend/store.mjs';
+import { openStore } from '../../backend/db/open.mjs';
 
 export async function createSandbox(seedOld) {
   const dir = await mkdtemp(join(tmpdir(), 'classwork-'));

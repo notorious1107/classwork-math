@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { openStore } from './store.mjs';
+import { openStore } from './db/open.mjs';
 import { createHandler } from './http/router.mjs';
 import { createServices } from './services.mjs';
 

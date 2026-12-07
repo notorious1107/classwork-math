@@ -1,3 +1,4 @@
+import { splitRequest } from '../support/http.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -61,7 +62,7 @@ test('[api-46] 可选题型题量：12/20 草稿重启恢复、比例评分及�
 
 test('[drafts-12] 草稿版本防止旧窗口覆盖，响应丢失可重试，交卷锁定和会话重设后慢请求不再写入',async()=>{
   await withClasswork(async ctx=>{
-    const {request,db,port}=ctx,{teacher,pupil,id}=await newClass(ctx), path=`/assignments/${id}`, answers=[0,...Array(9).fill(null)];
+    const {request,db}=ctx,{teacher,pupil,id}=await newClass(ctx), path=`/assignments/${id}`, answers=[0,...Array(9).fill(null)];
     const save=(values,revision)=>request(path+'/draft',pupil,'PUT',{answers:values,draftRevision:revision});
     assert.equal((await request(path,pupil)).body.draftRevision,0);
     const first=await save(answers,0);assert.equal(first.status,200);assert.equal(first.body.draftRevision,1);assert.equal(first.body.answers[0],0);
@@ -74,12 +75,11 @@ test('[drafts-12] 草稿版本防止旧窗口覆盖，响应丢失可重试，�
     const complete=JSON.parse(db().prepare('SELECT questions FROM assignments WHERE id=?').get(id).questions).map(solution);
     const submitted=await request(path+'/submit',pupil,'POST',{answers:complete,draftRevision:2});assert.equal(submitted.status,200);assert.equal(submitted.body.score,100);
     assert.equal((await save(other,2)).status,409);assert.deepEqual((await request(path,pupil)).body.answers,complete);
-    const fresh=publishAssignment(db(),'慢草稿'), input=JSON.stringify({answers,draftRevision:0});
-    let finish; const slow=new Promise((resolve,reject)=>{
-      const req=httpRequest({host:'127.0.0.1',port:port(),path:`/api/assignments/${fresh}/draft`,method:'PUT',headers:{Cookie:pupil,'Content-Type':'application/json','Content-Length':Buffer.byteLength(input)}},res=>{let data='';res.on('data',c=>data+=c);res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(data)}));});req.on('error',reject);req.write(input.slice(0,-1));finish=()=>req.end(input.slice(-1));
-    });
-    await new Promise(r=>setTimeout(r,30));assert.equal((await request('/students/2/password',teacher,'PUT',{classId:1,newPassword:'ResetStudent123!'})).status,200);finish();
-    assert.equal((await slow).status,401);assert.equal(db().prepare('SELECT 1 FROM submissions WHERE assignment_id=?').get(fresh),undefined);
+    const fresh=publishAssignment(db(),'慢草稿');
+    const slow = splitRequest(ctx,{path:'/api/assignments/'+fresh+'/draft',method:'PUT',cookie:pupil,json:{answers,draftRevision:0}});
+    await slow.received;
+    assert.equal((await request('/students/2/password',teacher,'PUT',{classId:1,newPassword:'ResetStudent123!'})).status,200);
+    assert.equal((await slow.finish()).status,401);assert.equal(db().prepare('SELECT 1 FROM submissions WHERE assignment_id=?').get(fresh),undefined);
   });
 });
 

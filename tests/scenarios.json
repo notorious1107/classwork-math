@@ -1499,6 +1499,13 @@
       "file": "tests/service/mistakes.test.mjs",
       "expectation": "订正、同类练习及点名补练各自保存，首次成绩可复查",
       "origin": null
+    },
+    {
+      "id": "migration-reopen",
+      "layer": "migration",
+      "file": "tests/migration/class-history.test.mjs",
+      "expectation": "旧库升级后二次打开十四张表逐列一致",
+      "origin": null
     }
   ],
   "operations": [

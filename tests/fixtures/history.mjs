@@ -92,3 +92,10 @@ export async function createRevisionClass(path) {
 }
 
 export const withRecords = (run, seed) => withClasswork(ctx => run({ ...ctx, db: ctx.db() }), seed);
+
+export function snapshotColumns(db, tableSpecs) {
+  const ident = name => '"' + name.replaceAll('"','""') + '"';
+  return Object.fromEntries(tableSpecs.map(({table,columns,key}) => [
+    table, db.prepare('SELECT '+columns.map(ident).join(',')+' FROM '+ident(table)+' ORDER BY '+key.map(ident).join(',')).all()
+  ]));
+}

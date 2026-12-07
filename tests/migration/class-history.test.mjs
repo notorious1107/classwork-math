@@ -1,3 +1,5 @@
+import { startSite } from '../support/site.mjs';
+import { snapshotColumns } from '../fixtures/history.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, copyFile } from 'node:fs/promises';
@@ -183,4 +185,20 @@ test('[phase3-82] 旧多班库升级恢复单班原卷，无法归班的同卷�
     for (const classId of [1, second]) assert.equal((await request(`/assignments/${ids[1]}/report?classId=${classId}`, teacher)).body.total, 0);
     assert.deepEqual(db().prepare('SELECT * FROM submissions ORDER BY assignment_id').all(), original);
   });
+});
+
+test('[migration-reopen] 旧库升级后二次打开十四张表逐列一致', async () => {
+  const site = await startSite({seedOld:createHistoryClass});
+  try {
+    const specs = site.db().prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({name}) => {
+      const fields = site.db().prepare('SELECT name,pk FROM pragma_table_info(?)').all(name);
+      return {table:name,columns:fields.map(f=>f.name),key:fields.filter(f=>f.pk).sort((a,b)=>a.pk-b.pk).map(f=>f.name)};
+    });
+    assert.equal(specs.length,14);
+    const before = snapshotColumns(site.db(),specs);
+    await site.restart();
+    assert.deepEqual(snapshotColumns(site.db(),specs),before);
+    assert.deepEqual(site.db().prepare('PRAGMA foreign_key_check').all(),[]);
+    assert.equal(site.db().prepare('PRAGMA quick_check').get().quick_check,'ok');
+  } finally { await site.close(); }
 });

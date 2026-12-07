@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStore } from '../../backend/store.mjs';
+import { openStore } from '../../backend/db/open.mjs';
 import { createSubmissionsDao } from '../../backend/dao/submissions.mjs';
 import { createSandbox } from '../support/database.mjs';
 import { insertFixturePaper } from '../fixtures/papers.mjs';

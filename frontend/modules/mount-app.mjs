@@ -1,6 +1,6 @@
 import { createNavigation, parseHash, recordFilters, href } from './navigation.mjs';
 import { createApiClient } from './api-client.mjs';
-import { esc, createUi, createNotices } from './ui.mjs';
+import { esc, shell, createUi, createNotices } from './ui.mjs';
 import { createDeadlines } from './deadline.mjs';
 import { createRecoveryStore } from './recovery.mjs';
 import { createSessionPage } from './pages/session.mjs';
@@ -15,9 +15,11 @@ import { createMistakesPage } from './pages/student-mistakes.mjs';
 import { createWorkPage } from './pages/student-work.mjs';
 
 const pages = {
-  session:createSessionPage, publish:createPublishPage, roster:createRosterPage, calendar:createCalendarPage,
-  analytics:createAnalyticsPage, records:createRecordsPage, report:createReportPage,
-  home:createStudentHomePage, mistakes:createMistakesPage, work:createWorkPage
+  login: createSessionPage, selfPassword: createSessionPage, resetPassword: createSessionPage,
+  publish: createPublishPage, roster: createRosterPage, calendar: createCalendarPage, analytics: createAnalyticsPage,
+  history: createRecordsPage, review: createRecordsPage, report: createReportPage, studentHome: createStudentHomePage,
+  mistakes: createMistakesPage, correction: createMistakesPage, practice: createMistakesPage,
+  work: createWorkPage, original: createWorkPage
 };
 
 function sessionCache() {
@@ -31,7 +33,7 @@ export function mountApp(win) {
   const recovery = createRecoveryStore(win), time = createDeadlines(win);
   const listeners = new win.AbortController();
   const listen = (target,type,fn) => target.addEventListener(type,fn,{signal:listeners.signal});
-  const session = {user:null};
+  const session = {user:null, generation:0};
   let teacher = {classes:[],classId:null,practiceOptions:null}, cache = sessionCache();
   let epoch = 0, active, disposed = false, lastHash = location.hash, reverting = false;
   const client = createApiClient(win,()=>session.user,() => {
@@ -51,56 +53,62 @@ export function mountApp(win) {
   function replaceSession(user) {
     release();
     session.user = user;
+    session.generation++;
     cache = sessionCache();
     teacher = {classes:[],classId:null,practiceOptions:null};
   }
   async function signedIn(user) {
     replaceSession(user);
-    const {match} = parseHash(location.hash,user.role);
-    const resume = user.role === 'student' && match && recovery.read(recovery.key(user,match[1]));
-    history.replaceState(null,'',resume ? '#/assignment/'+match[1] : '#/');
+    const {kind, assignmentId} = parseHash(location.hash,user.role);
+    const resume = kind === 'work' && recovery.read(recovery.key(user,assignmentId));
+    history.replaceState(null,'',resume ? href({kind:'work', assignmentId}) : '#/');
     await load();
   }
   function render() {
     if (!active || disposed) return;
-    const {page,state,ui} = active;
+    const {page,state,route} = active;
     let content;
     if (state.loading) content = '<p class="loading">正在打开作业本…</p>';
     else if (state.loadError) content = '<section class="empty panel"><h2>作业本暂时没有打开</h2><p>'+esc(state.loadError)+'</p><button class="button" data-action="refresh">重新加载</button><p><a href="#/">返回作业列表</a></p></section>';
     else content = page.render();
-    root.innerHTML = ui.header() + (session.user ? '<main class="main">'+content+'</main>' : content) +
-      '<footer>小小算术 <span>·</span> 每天进步一点点</footer>';
+    root.innerHTML = shell(session.user, route, content);
     if (!state.loading && !state.loadError) page.afterRender?.();
   }
 
   async function load() {
     if (disposed) return;
     release();
-    const token = epoch, isCurrent = () => !disposed && epoch === token;
+    const token = epoch, generation = session.generation;
+    const isCurrent = () => !disposed && epoch === token && generation === session.generation;
     const route = parseHash(location.hash,session.user?.role);
     const state = {dirty:false,busy:false,loading:!!session.user,loadError:'',mistakeHistories:{}};
     const navigation = createNavigation(win,{state,teacher});
     const toast = (message,error) => { if (isCurrent()) notices.show(message,error); };
-    const ui = createUi(win,{state,teacher,session},navigation,toast,isCurrent);
+    const ui = createUi(win,{state,teacher},toast,isCurrent);
     function guarded(request) {
       return async (...args) => {
         if (!isCurrent()) throw new Error('页面已切换');
-        const result = await request(...args);
+        let result;
+        try { result = await request(...args); }
+        catch (error) {
+          if (!isCurrent()) throw new Error('页面已切换');
+          throw error;
+        }
         if (!isCurrent()) throw new Error('页面已切换');
         return result;
       };
     }
     function resetPublish() { cache.preview = null; cache.publishDraft = null; cache.previewFingerprint = ''; cache.previewStale = false; }
     const ctx = {win,root,dialog,session,teacher,cache,state,ui,navigation,time,recovery,toast,isCurrent,
-      api:guarded(client.json),apiResponse:guarded(client.raw),resetPublish,signedIn,
+      api:{json:guarded(client.json),raw:guarded(client.raw)},resetPublish,signedIn,
       render:()=>{ if (isCurrent()) render(); }, load:()=>{ if (isCurrent()) return load(); }};
     const page = pages[route.kind](ctx,route);
-    active = {page,state,ui,navigation,route};
+    active = {page,state,navigation,route};
     if (!session.user) { render(); return; }
     render();
     try {
       if (session.user.role === 'teacher') {
-        const [classes,options] = await Promise.all([ctx.api('/classes'), ctx.api('/practice-options')]);
+        const [classes,options] = await Promise.all([ctx.api.json('/classes'), ctx.api.json('/practice-options')]);
         if (!isCurrent()) return;
         teacher.classes = classes; teacher.practiceOptions = options;
         if (route.params.has('classId')) {
@@ -134,7 +142,7 @@ export function mountApp(win) {
     const {state,route,navigation} = active, {params,path} = route;
     teacher.classId = Number(event.target.value); cache.importResult = null;
     if (route.kind === 'analytics') history.replaceState(null,'',navigation.analyticsHref({filters:state.analyticsData?.filters ?? recordFilters(params)}));
-    else if (route.historyMatch) history.replaceState(null,'',navigation.historyHref(null,recordFilters(params)));
+    else if (route.kind === 'history') history.replaceState(null,'',navigation.historyHref(null,recordFilters(params)));
     else if (route.kind === 'calendar' || path.startsWith('#/assignment/') || params.has('classId')) {
       params.set('classId',String(teacher.classId));
       if (state.calendarData) { params.set('month',state.calendarData.month); params.set('day',state.calendarDay); }
@@ -178,9 +186,9 @@ export function mountApp(win) {
   });
   listen(win,'beforeunload',event=>{ if (active?.state.dirty || active?.state.busy) { event.preventDefault(); event.returnValue = ''; } });
   const remember = () => active?.page.remember?.();
-  const schedule = () => active?.page.schedule?.();
+  const schedule = () => active?.page.online?.();
   const tick = () => active?.page.tick?.();
-  const refresh = () => active?.page.refresh?.();
+  const refresh = () => active?.page.poll?.();
   listen(win,'pagehide',remember); listen(win,'online',schedule);
   listen(win,'focus',()=>{ tick(); refresh(); schedule(); });
   listen(document,'visibilitychange',()=>{ if (document.hidden) remember(); else { tick(); refresh(); } });

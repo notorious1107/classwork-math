@@ -1,3 +1,4 @@
+import { href, parseHash } from '../../frontend/modules/navigation.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { solution } from '../../backend/store.mjs';
@@ -99,4 +100,30 @@ test('[ui-81] 页面表单经独立前端代理完成师生全流程（DOM 环�
       assert.ok(student.d.querySelector('.student-card').textContent.includes('90'));
     });
   });
+});
+
+test('[ui-routes] 页面深链接双向保留班级、题号、来源和空日期', () => {
+  const routes = {
+    teacher: [
+      {kind:'publish', classId:2}, {kind:'roster', classId:1}, {kind:'resetPassword', studentId:4, classId:2},
+      {kind:'report', assignmentId:33, classId:1, calendar:'2026-11-24'},
+      {kind:'history', studentId:4, classId:2, topic:'parentheses', from:'', to:''},
+      {kind:'review', assignmentId:33, studentId:4, classId:1, historyClassId:2, analytics:true, questionNumber:2, all:true},
+      {kind:'calendar', classId:1, month:'2026-11', day:'2026-11-24'},
+      {kind:'analytics', classId:1, assignmentId:11, questionNumber:3, all:true, from:'', to:'2026-11-24'}
+    ],
+    student: [
+      {kind:'studentHome'}, {kind:'selfPassword'}, {kind:'work', assignmentId:33}, {kind:'mistakes'},
+      {kind:'correction', assignmentId:11, questionNumber:2}, {kind:'original', assignmentId:11, questionNumber:2},
+      {kind:'practice', assignmentId:11, questionNumber:2, practiceId:29}
+    ]
+  };
+  for (const [role, items] of Object.entries(routes)) for (const expected of items) {
+    const link = href(expected), {path, params, ...fields} = parseHash(link, role);
+    assert.deepEqual(fields, expected, link);
+    assert.equal(href(parseHash(link, role)), link);
+  }
+  const requestedHash = '#/assignment/33?classId=1';
+  assert.equal(href(parseHash(requestedHash)), requestedHash);
+  assert.equal(parseHash('#/analytics', 'student').kind, 'studentHome');
 });

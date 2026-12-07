@@ -1,24 +1,73 @@
+const queryNumbers = ['classId', 'historyClassId', 'assignmentId', 'questionNumber'];
+const queryText = ['from', 'to', 'topic', 'calendar', 'month', 'day'];
+const queryFlags = ['analytics', 'all'];
+
 export function parseHash(hash, role) {
-  const [path, search = ''] = hash.split('?'), params = new URLSearchParams(search);
-  const match = path.match(/^#\/assignment\/([1-9]\d*)$/);
-  const reviewMatch = path.match(/^#\/assignment\/([1-9]\d*)\/student\/([1-9]\d*)$/);
-  const historyMatch = path.match(/^#\/students(?:\/([1-9]\d*))?\/history$/);
-  const mistakeMatch = path.match(/^#\/mistakes\/([1-9]\d*)\/([1-9]\d*)(\/original|\/practice\/[1-9]\d*)?$/);
-  let kind = 'session';
+  const [path, search = ''] = hash.split('?');
+  const params = new URLSearchParams(search), query = {};
+  for (const key of queryNumbers) if (params.has(key)) query[key] = Number(params.get(key));
+  for (const key of queryText) if (params.has(key)) query[key] = params.get(key);
+  for (const key of queryFlags) if (params.get(key) === '1') query[key] = true;
+  const route = (kind, fields = {}) => ({kind, path, params, ...query, ...fields});
+  const assignment = path.match(/^#\/assignment\/([1-9]\d*)$/);
   if (role === 'teacher') {
-    if (/^#\/students\/[1-9]\d*\/password$/.test(path)) kind = 'session';
-    else if (reviewMatch || historyMatch) kind = 'records';
-    else if (match) kind = 'report';
-    else kind = ({'#/students':'roster','#/calendar':'calendar','#/analytics':'analytics'})[path] || 'publish';
-  } else if (role === 'student') {
-    if (match || mistakeMatch?.[3] === '/original') kind = 'work';
-    else if (path === '#/mistakes' || mistakeMatch) kind = 'mistakes';
-    else if (path !== '#/password') kind = 'home';
+    if (assignment) return route('report', {assignmentId:Number(assignment[1])});
+    const review = path.match(/^#\/assignment\/([1-9]\d*)\/student\/([1-9]\d*)$/);
+    if (review) return route('review', {assignmentId:Number(review[1]), studentId:Number(review[2])});
+    const records = path.match(/^#\/students(?:\/([1-9]\d*))?\/history$/);
+    if (records) return route('history', records[1] ? {studentId:Number(records[1])} : {});
+    const reset = path.match(/^#\/students\/([1-9]\d*)\/password$/);
+    if (reset) return route('resetPassword', {studentId:Number(reset[1])});
+    return route(({'#/students':'roster', '#/calendar':'calendar', '#/analytics':'analytics'})[path] ?? 'publish');
   }
-  return {kind,path,params,match,reviewMatch,historyMatch,mistakeMatch};
+  if (role === 'student') {
+    if (assignment) return route('work', {assignmentId:Number(assignment[1])});
+    const mistake = path.match(/^#\/mistakes\/([1-9]\d*)\/([1-9]\d*)(?:\/(original)|\/practice\/([1-9]\d*))?$/);
+    if (mistake) {
+      const source = {assignmentId:Number(mistake[1]), questionNumber:Number(mistake[2])};
+      if (mistake[4]) return route('practice', {...source, practiceId:Number(mistake[4])});
+      return route(mistake[3] ? 'original' : 'correction', source);
+    }
+    return route(path === '#/password' ? 'selfPassword' : path === '#/mistakes' ? 'mistakes' : 'studentHome');
+  }
+  return route('login', {requestedHash:hash});
 }
 
-export function href({path,params}) {
+function pathFor(route) {
+  switch (route.kind) {
+    case 'login': return route.requestedHash || '#/';
+    case 'resetPassword': return `#/students/${route.studentId}/password`;
+    case 'selfPassword': return '#/password';
+    case 'roster': return '#/students';
+    case 'analytics': return '#/analytics';
+    case 'calendar': return '#/calendar';
+    case 'history': return '#/students' + (route.studentId ? '/' + route.studentId : '') + '/history';
+    case 'review': return `#/assignment/${route.assignmentId}/student/${route.studentId}`;
+    case 'report':
+    case 'work': return '#/assignment/' + route.assignmentId;
+    case 'mistakes': return '#/mistakes';
+    case 'original':
+    case 'correction':
+    case 'practice': {
+      const source = `#/mistakes/${route.assignmentId}/${route.questionNumber}`;
+      return source + (route.kind === 'original' ? '/original' : route.kind === 'practice' ? '/practice/' + route.practiceId : '');
+    }
+    default: return '#/';
+  }
+}
+
+export function href(route) {
+  if (route.kind === 'login') return pathFor(route);
+  const path = route.path ?? pathFor(route);
+  const params = route.params ?? new URLSearchParams();
+  if (!route.params) {
+    const fields = ['classId', 'historyClassId', ...queryText, ...queryFlags];
+    if (route.kind === 'analytics') fields.push('assignmentId');
+    if (route.kind === 'analytics' || route.kind === 'review') fields.push('questionNumber');
+    for (const key of fields) {
+      if (route[key] != null && route[key] !== false) params.set(key, route[key] === true ? '1' : String(route[key]));
+    }
+  }
   const query = params.toString();
   return path + (query ? '?' + query : '');
 }

@@ -1,7 +1,7 @@
 import { esc, pageTitle } from '../ui.mjs';
 
 export function createRosterPage(ctx, route) {
-  const {state, teacher, cache, api, load, toast} = ctx;
+  const {state, teacher, cache, load, toast, api:{json:api}} = ctx;
   const {document, FileReader} = ctx.win;
   const {formAction, classOptions, classPicker} = ctx.ui;
   const {historyHref} = ctx.navigation;

@@ -1,21 +1,21 @@
 import { esc, pageTitle } from '../ui.mjs';
-import { assignmentSummary } from '../paper-summary.mjs';
-import { date, dueTime, deadline, createOverview } from '../deadline.mjs';
+import { paperSummary } from '../paper-summary.mjs';
+import { beijingDate as date, effectiveTime as dueTime, deadlineText as deadline, createOverview } from '../deadline.mjs';
 
 export function createReportPage(ctx, route) {
-  const {state, teacher, api, apiResponse, toast} = ctx;
+  const {state, teacher, toast, api:{json:api, raw:apiResponse}} = ctx;
   const {document, Date, URL} = ctx.win;
   const {classPicker} = ctx.ui;
   const {routeParams, reviewHref, calendarHref} = ctx.navigation;
   const {closed, assignmentNow, badge} = ctx.time;
-  const {match, params} = route;
+  const {assignmentId, params} = route;
   const setTimeout = (fn,delay) => ctx.win.setTimeout(fn,delay);
 
   const downloads = new Map();
   const overview = createOverview(ctx,() => reportProgress(state.assignment));
   function reportView(a) {
     const actions = '<div class="actions report-actions"><button type="button" class="button" data-action="export-grades">导出 Excel 成绩表</button><button class="button secondary" data-action="refresh">刷新成绩 ↻</button></div>';
-    return `<a class="back-link" href="${state.calendarBack ?? '#/'}">← ${state.calendarBack ? '返回练习月历' : '返回班级作业'}</a>${classPicker(a.classes)}${pageTitle('作业成绩', esc(a.title), `${assignmentSummary(a)} · 满分 100 分 · ${date(a.createdAt)} 发布 · ${deadline(a)}`, actions)}
+    return `<a class="back-link" href="${state.calendarBack ?? '#/'}">← ${state.calendarBack ? '返回练习月历' : '返回班级作业'}</a>${classPicker(a.classes)}${pageTitle('作业成绩', esc(a.title), `${paperSummary(a)} · 满分 100 分 · ${date(a.createdAt)} 发布 · ${deadline(a)}`, actions)}
       <div id="report-progress">${reportProgress(a)}</div><details class="panel questions-details"><summary>查看本次题目（${a.questionCount} 题）</summary><div class="question-preview">${a.expressions.map((expression, i) => `<span>${i + 1}.　${esc(expression)} = ?</span>`).join('')}</div></details>`;
   }
   async function exportGrades(button) {
@@ -24,7 +24,7 @@ export function createReportPage(ctx, route) {
     try {
       const response = await apiResponse(`/assignments/${id}/report.xlsx?classId=${reportClassId}`);
       const blob = await response.blob();
-      if (!button.isConnected) return;
+      if (!ctx.isCurrent() || !button.isConnected) return;
       const filename = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
       const link = document.createElement('a');
       link.download = filename ? decodeURIComponent(filename) : '作业成绩.xlsx';
@@ -48,11 +48,11 @@ export function createReportPage(ctx, route) {
     if (action === 'export-grades') await exportGrades(event.target.closest('button'));
   }
   async function loadPage() {
-    let a = await api(`/assignments/${match[1]}`);
+    let a = await api(`/assignments/${assignmentId}`);
 
     if (params.has('classId') && !a.classIds.includes(teacher.classId)) throw new Error('这份作业未发布给该班级');
     if (!a.classIds.includes(teacher.classId)) teacher.classId = a.classIds[0];
-    a = await api(`/assignments/${match[1]}/report?classId=${teacher.classId}`);
+    a = await api(`/assignments/${assignmentId}/report?classId=${teacher.classId}`);
     state.assignment = a;
     const from = params.get('calendar');
     if (/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') && Number.isFinite(Date.parse(`${from}T00:00:00Z`)) && new Date(`${from}T00:00:00Z`).toISOString().slice(0, 10) === from) state.calendarBack = calendarHref(from.slice(0, 7), from);
@@ -61,7 +61,7 @@ export function createReportPage(ctx, route) {
     load: loadPage,
     render: () => reportView(state.assignment),
     tick: overview.tick,
-    refresh: overview.refresh,
+    poll: overview.refresh,
     dispose: () => { for (const [url,timer] of downloads) { ctx.win.clearTimeout(timer); URL.revokeObjectURL(url); } },
     onClick,
   };

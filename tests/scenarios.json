@@ -1527,6 +1527,13 @@
       "file": "tests/http/transport.test.mjs",
       "expectation": "同一路径遇到角色、资源与请求体错误时保留原响应顺序",
       "origin": null
+    },
+    {
+      "id": "ui-routes",
+      "layer": "ui",
+      "file": "tests/ui/journey.test.mjs",
+      "expectation": "页面深链接双向保留班级、题号、来源和空日期",
+      "origin": null
     }
   ],
   "operations": [

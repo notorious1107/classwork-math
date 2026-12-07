@@ -1,23 +1,31 @@
-export const date = value => value ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '—';
-export const dueTime = a => a.effectiveDueAt || a.dueAt ? Date.parse(a.effectiveDueAt || a.dueAt) : Infinity;
-export const deadline = a => a.dueAt ? `截止：${date(a.dueAt)}（北京时间）` : '不限截止时间';
+export const beijingDate = value => value ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '—';
+export const effectiveTime = a => a.effectiveDueAt || a.dueAt ? Date.parse(a.effectiveDueAt || a.dueAt) : Infinity;
+export const deadlineText = a => a.dueAt ? `截止：${beijingDate(a.dueAt)}（北京时间）` : '不限截止时间';
 export const closedMessage = '已截止，不能提交。仍可保存草稿，老师处计为未交。';
 
-export function createDeadlines(win) {
-  const assignmentNow = a => a.serverNow && a.receivedAt !== undefined ? Date.parse(a.serverNow) + Math.max(0, win.performance.now() - a.receivedAt) : win.Date.now();
-  const closed = (a, now = assignmentNow(a)) => a.isClosed || now >= dueTime(a);
-  function badge(a, now) {
-    if (a.submittedAt) return '<span class="badge done">已批改</span>';
-    if (closed(a, now)) {
-      const reason = a.deadlineSource === 'personal' ? '个人限时已到' : '已截止';
-      return `<span class="badge overdue">${reason} · 未交，不能提交</span>`;
-    }
-    return a.savedAt ? '<span class="badge draft">草稿</span>' : a.startedAt ? '<span class="badge">作答中</span>' : '<span class="badge">待完成</span>';
+export const assignmentNow = (work, win) => work.serverNow && work.receivedAt !== undefined
+  ? win.Date.parse(work.serverNow) + Math.max(0, win.performance.now() - work.receivedAt)
+  : win.Date.now();
+export const isClosed = (work, now) => work.isClosed || now >= effectiveTime(work);
+export function statusBadge(a, now) {
+  if (a.submittedAt) return '<span class="badge done">已批改</span>';
+  if (isClosed(a, now)) {
+    const reason = a.deadlineSource === 'personal' ? '个人限时已到' : '已截止';
+    return `<span class="badge overdue">${reason} · 未交，不能提交</span>`;
   }
-  return {assignmentNow,closed,badge};
+  return a.savedAt ? '<span class="badge draft">草稿</span>' : a.startedAt ? '<span class="badge">作答中</span>' : '<span class="badge">待完成</span>';
 }
 
-export function createOverview({win,state,teacher,api,time}, draw) {
+export function createDeadlines(win) {
+  const now = work => assignmentNow(work, win);
+  return {
+    assignmentNow: now,
+    closed: (work, stamp = now(work)) => isClosed(work, stamp),
+    badge: (work, stamp = now(work)) => statusBadge(work, stamp)
+  };
+}
+
+export function createOverview({win,state,teacher,api:{json:api},time}, draw) {
   const {document} = win;
   let nextExpiry = Infinity;
   function updateOverviewPanel(panel) {

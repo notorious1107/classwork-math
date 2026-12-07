@@ -1,19 +1,19 @@
 import { createDraftSession, sameAnswers } from '../draft-session.mjs';
 import { esc, pageTitle } from '../ui.mjs';
-import { assignmentSummary } from '../paper-summary.mjs';
-import { date, deadline, closedMessage } from '../deadline.mjs';
+import { paperSummary } from '../paper-summary.mjs';
+import { beijingDate as date, deadlineText as deadline, closedMessage } from '../deadline.mjs';
 
 export function createWorkPage(ctx, route) {
-  const {state, session, dialog, api, render, load, toast, recovery, isCurrent} = ctx;
+  const {state, session, dialog, render, load, toast, recovery, isCurrent, api:{json:api}} = ctx;
   const {document, location, Date} = ctx.win;
   const {errorAt} = ctx.ui;
-  const {routePath} = ctx.navigation;
   const {closed, assignmentNow} = ctx.time;
-  const {mistakeMatch, match} = route;
+  const {kind, assignmentId, questionNumber} = route;
   const confirm = message => ctx.win.confirm(message);
   let drafts, draftForm;
 
   function syncDeadlineUI() {
+    if (!isCurrent()) return;
     const a = state.assignment;
     const timer = document.querySelector('#countdown');
     if (timer && a?.effectiveDueAt) {
@@ -31,13 +31,13 @@ export function createWorkPage(ctx, route) {
   }
   function workbook(a) {
     const done = !!a.submittedAt;
-    const original = routePath().match(/^#\/mistakes\/([1-9]\d*)\/([1-9]\d*)\/original$/);
-    const sourceNote = original ? `<div class="mistake-source-note">来自错题本 · 第 ${original[2]} 题已标出。<a href="#/mistakes/${original[1]}/${original[2]}">合上原卷，独立订正 →</a></div>` : '';
-    if (a.timeLimitMinutes && !a.startedAt && !done) return `<a class="back-link" href="#/">← 返回我的作业</a>${pageTitle('限时练习', esc(a.title), `${assignmentSummary(a)} · ${deadline(a)}`)}<section class="panel"><h2>准备好后开始作答</h2><p>点击后开始计时，刷新或重新登录不会暂停。个人限时和全班截止以先到者为准；到点仍可保存草稿，未提交计为未交。</p><button class="button" data-action="start" ${closed(a) ? 'disabled' : ''}>${closed(a) ? '已截止，不能开始' : '开始作答'}</button><p id="start-error" class="form-error" role="alert"></p></section>`;
+    const original = kind === 'original';
+    const sourceNote = original ? `<div class="mistake-source-note">来自错题本 · 第 ${questionNumber} 题已标出。<a href="#/mistakes/${assignmentId}/${questionNumber}">合上原卷，独立订正 →</a></div>` : '';
+    if (a.timeLimitMinutes && !a.startedAt && !done) return `<a class="back-link" href="#/">← 返回我的作业</a>${pageTitle('限时练习', esc(a.title), `${paperSummary(a)} · ${deadline(a)}`)}<section class="panel"><h2>准备好后开始作答</h2><p>点击后开始计时，刷新或重新登录不会暂停。个人限时和全班截止以先到者为准；到点仍可保存草稿，未提交计为未交。</p><button class="button" data-action="start" ${closed(a) ? 'disabled' : ''}>${closed(a) ? '已截止，不能开始' : '开始作答'}</button><p id="start-error" class="form-error" role="alert"></p></section>`;
     const count = a.answers.filter(v => v !== null).length;
-    return `<a class="back-link" href="${original ? '#/mistakes' : '#/'}">← 返回${original ? '我的错题本' : '我的作业'}</a>${sourceNote}<div class="workbook-heading">${pageTitle(done ? '练习完成' : '专心算一算', esc(a.title), `${assignmentSummary(a)} · 每题 ${100 / a.questionCount} 分 · ${a.category === 'composite' ? '按每题标注的范围填写整数' : `答案是 0–${a.answerMax} 的整数`} · ${deadline(a)}`)}${done ? `<div class="score-stamp"><strong>${a.score}</strong><span>/ 100 分</span></div>` : ''}</div>
+    return `<a class="back-link" href="${original ? '#/mistakes' : '#/'}">← 返回${original ? '我的错题本' : '我的作业'}</a>${sourceNote}<div class="workbook-heading">${pageTitle(done ? '练习完成' : '专心算一算', esc(a.title), `${paperSummary(a)} · 每题 ${100 / a.questionCount} 分 · ${a.category === 'composite' ? '按每题标注的范围填写整数' : `答案是 0–${a.answerMax} 的整数`} · ${deadline(a)}`)}${done ? `<div class="score-stamp"><strong>${a.score}</strong><span>/ 100 分</span></div>` : ''}</div>
       ${done ? `<div class="result-banner"><strong>${a.score === 100 ? '全部答对，真棒！' : `答对了 ${a.results.filter(r => r.correct).length} / ${a.questionCount} 道题，再看看需要订正的地方。`}</strong><span>${date(a.submittedAt)} 提交 · 已自动批改</span></div>` : `<div class="progress-heading"><span id="progress-label">已作答 ${count} / ${a.questionCount} 题</span><span id="save-state" class="muted" role="status" aria-live="polite">${a.savedAt ? `草稿保存于 ${date(a.savedAt)}` : '停笔一会儿会自动保存，也可手动保存。'}</span></div><progress id="progress" max="${a.questionCount}" value="${count}" aria-label="作答进度"></progress>`}
-      ${a.timeLimitMinutes && !done ? `<div class="timer-panel"><strong id="countdown" role="timer"></strong><span>开始于 ${date(a.startedAt)} · 最晚 ${date(a.effectiveDueAt)}（北京时间）</span></div>` : ''}<p id="deadline-state" class="deadline-message" role="status" hidden></p>${!done ? '<section id="draft-conflict" class="draft-conflict" role="alert" hidden><p></p><div class="actions"><button class="button secondary" data-action="load-saved-draft">载入已保存草稿</button><button class="button" data-action="keep-local-draft">保留本页答案并保存</button></div></section>' : ''}<form id="answer-form"><fieldset ${done ? 'disabled' : ''}><legend class="sr-only">${a.questionCount} 道计算题</legend><div class="question-grid">${a.expressions.map((expression, i) => `<div data-original-question="${i + 1}" class="question ${original && Number(original[2]) === i + 1 ? 'source-question' : ''} ${done ? (a.results[i].correct ? 'correct' : 'incorrect') : ''}"><span class="question-number">第 ${i + 1} 题${a.category === 'composite' ? ` · 答案 0–${a.answerMaxes[i]}` : ''}</span><div class="equation"><label for="answer-${i}"><span class="sr-only">第 ${i + 1} 题：</span>${esc(expression)} <span class="operator">＝</span></label><input id="answer-${i}" name="answer-${i}" type="number" min="0" max="${a.answerMaxes?.[i] ?? a.answerMax}" step="1" inputmode="numeric" autocomplete="off" aria-label="第 ${i + 1} 题答案" ${done ? '' : `aria-describedby="hint-${i}"`} value="${esc(a.answers[i])}" ${done ? 'readonly' : ''}></div>${done ? `<div class="question-feedback">${a.results[i].missing ? `漏答 · 正确答案：${a.results[i].correctAnswer}` : a.results[i].correct ? '✓ 答对了' : `✕ 正确答案：${a.results[i].correctAnswer}`}</div>` : `<span id="hint-${i}" class="draft-hint">请填写 0–${a.answerMaxes?.[i] ?? a.answerMax} 的整数。其他题可先保存。</span>`}</div>`).join('')}</div></fieldset>
+      ${a.timeLimitMinutes && !done ? `<div class="timer-panel"><strong id="countdown" role="timer"></strong><span>开始于 ${date(a.startedAt)} · 最晚 ${date(a.effectiveDueAt)}（北京时间）</span></div>` : ''}<p id="deadline-state" class="deadline-message" role="status" hidden></p>${!done ? '<section id="draft-conflict" class="draft-conflict" role="alert" hidden><p></p><div class="actions"><button class="button secondary" data-action="load-saved-draft">载入已保存草稿</button><button class="button" data-action="keep-local-draft">保留本页答案并保存</button></div></section>' : ''}<form id="answer-form"><fieldset ${done ? 'disabled' : ''}><legend class="sr-only">${a.questionCount} 道计算题</legend><div class="question-grid">${a.expressions.map((expression, i) => `<div data-original-question="${i + 1}" class="question ${original && questionNumber === i + 1 ? 'source-question' : ''} ${done ? (a.results[i].correct ? 'correct' : 'incorrect') : ''}"><span class="question-number">第 ${i + 1} 题${a.category === 'composite' ? ` · 答案 0–${a.answerMaxes[i]}` : ''}</span><div class="equation"><label for="answer-${i}"><span class="sr-only">第 ${i + 1} 题：</span>${esc(expression)} <span class="operator">＝</span></label><input id="answer-${i}" name="answer-${i}" type="number" min="0" max="${a.answerMaxes?.[i] ?? a.answerMax}" step="1" inputmode="numeric" autocomplete="off" aria-label="第 ${i + 1} 题答案" ${done ? '' : `aria-describedby="hint-${i}"`} value="${esc(a.answers[i])}" ${done ? 'readonly' : ''}></div>${done ? `<div class="question-feedback">${a.results[i].missing ? `漏答 · 正确答案：${a.results[i].correctAnswer}` : a.results[i].correct ? '✓ 答对了' : `✕ 正确答案：${a.results[i].correctAnswer}`}</div>` : `<span id="hint-${i}" class="draft-hint">请填写 0–${a.answerMaxes?.[i] ?? a.answerMax} 的整数。其他题可先保存。</span>`}</div>`).join('')}</div></fieldset>
       ${done ? '<div class="actions result-actions"><a class="button secondary" href="#/">返回我的作业</a><span class="muted">作业已提交，答案不能再修改。</span></div>' : `<div class="answer-actions"><div><strong>慢慢算，认真检查。</strong><p class="small muted">保存草稿后，下次登录可以接着写。</p></div><div class="actions"><button type="button" class="button secondary" data-action="save">保存草稿</button><button type="button" class="button secondary" data-action="save-leave">保存并离开</button><button type="submit" class="button" data-submit>提交作业 →</button></div></div><p id="answer-error" class="form-error" role="alert"></p>`}</form>`;
   }
   function readAnswers(form = document.querySelector('#answer-form')) {
@@ -247,14 +247,14 @@ export function createWorkPage(ctx, route) {
     }
   }
   async function loadPage() {
-    if (mistakeMatch) state.assignment = await api(`/mistakes/${mistakeMatch[1]}/${mistakeMatch[2]}/original`);
-    else state.assignment = await api('/assignments/'+match[1]);
+    if (kind === 'original') state.assignment = await api(`/mistakes/${assignmentId}/${questionNumber}/original`);
+    else state.assignment = await api('/assignments/'+assignmentId);
   }
   return {
     load: loadPage,
     render: () => workbook(state.assignment),
     tick: syncDeadlineUI,
-    schedule: () => drafts?.schedule(),
+    online: () => drafts?.schedule(),
     remember: rememberEdits,
     discard: forgetEdits,
     loaded: () => restoreEdits(state.assignment),

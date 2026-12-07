@@ -1,8 +1,8 @@
 import { esc, pageTitle } from '../ui.mjs';
-import { date } from '../deadline.mjs';
+import { beijingDate as date } from '../deadline.mjs';
 
 export function createAnalyticsPage(ctx, route) {
-  const {state, teacher, api, load, toast} = ctx;
+  const {state, teacher, load, toast, api:{json:api}} = ctx;
   const {document, location, history, FormData, URL, URLSearchParams} = ctx.win;
   const {errorAt, classPicker} = ctx.ui;
   const {reviewHref, reportHref, analyticsHref} = ctx.navigation;

@@ -1,11 +1,11 @@
 import { esc, pageTitle } from '../ui.mjs';
-import { date } from '../deadline.mjs';
+import { beijingDate as date } from '../deadline.mjs';
 
 export function createMistakesPage(ctx, route) {
-  const {state, api, render, toast, isCurrent} = ctx;
+  const {state, render, toast, isCurrent, api:{json:api}} = ctx;
   const {document, location, crypto} = ctx.win;
   const {errorAt} = ctx.ui;
-  const {mistakeMatch} = route;
+  const {kind, assignmentId, questionNumber, practiceId} = route;
 
   const mistakeHref = (a, original = false) => `#/mistakes/${a.assignmentId}/${a.questionNumber}${original ? '/original' : ''}`;
   function attemptsTable(attempts) {
@@ -106,8 +106,9 @@ export function createMistakesPage(ctx, route) {
     if (form.id === 'correction-form') await saveCorrection();
   }
   async function loadPage() {
-    if (!mistakeMatch) { state.mistakes = await api('/mistakes'); return; }
-    const data = await api(`/mistakes/${mistakeMatch[1]}/${mistakeMatch[2]}${mistakeMatch[3] ?? ''}`);
+    if (kind === 'mistakes') { state.mistakes = await api('/mistakes'); return; }
+    const suffix = kind === 'practice' ? '/practice/' + practiceId : '';
+    const data = await api(`/mistakes/${assignmentId}/${questionNumber}${suffix}`);
     state.correction = { question: data, answer: '', feedback: data.feedback ?? null, request: null };
   }
   return {

@@ -1,10 +1,10 @@
 import { esc, pageTitle } from '../ui.mjs';
 
 export function createSessionPage(ctx, route) {
-  const {state, teacher, session, api, signedIn} = ctx;
+  const {state, teacher, session, signedIn, api:{json:api}} = ctx;
   const {document} = ctx.win;
   const {formAction} = ctx.ui;
-  const {path} = route;
+  const {studentId} = route;
 
   function passwordView() {
     const pupil = state.passwordStudent, reset = !!pupil, target = pupil ?? session.user;
@@ -32,7 +32,7 @@ export function createSessionPage(ctx, route) {
     if (session.user?.role !== 'teacher') return;
     const students = await api(`/students?classId=${teacher.classId}`);
 
-    const pupil = students.find(s => s.id === Number(path.split('/')[2]));
+    const pupil = students.find(s => s.id === studentId);
     if (!pupil) throw new Error('该学生不在当前班级，请返回名单重新选择');
     state.passwordStudent = pupil;
   }

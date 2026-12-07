@@ -1,9 +1,9 @@
 import { esc, pageTitle } from '../ui.mjs';
-import { assignmentSummary } from '../paper-summary.mjs';
-import { date, dueTime, deadline, createOverview } from '../deadline.mjs';
+import { paperSummary } from '../paper-summary.mjs';
+import { beijingDate as date, effectiveTime as dueTime, deadlineText as deadline, createOverview } from '../deadline.mjs';
 
 export function createStudentHomePage(ctx, route) {
-  const {state, session, api} = ctx;
+  const {state, session, api:{json:api}} = ctx;
   const {Date} = ctx.win;
   const {closed, assignmentNow, badge} = ctx.time;
 
@@ -16,7 +16,7 @@ export function createStudentHomePage(ctx, route) {
     const progress = a.savedAt ? `已保存 ${a.answers.filter(v => v !== null).length}/${a.questionCount} 题` : a.timeLimitMinutes && !a.startedAt && !closed(a, now) ? '开始作答后计时' : '';
     return `<a class="assignment-card student-card" href="#/assignment/${a.id}">
       <div class="card-top">${badge(a, now)}<span class="muted small">${date(a.createdAt)}</span></div>
-      <h3>${esc(a.title)}</h3><p class="muted">${assignmentSummary(a)} · 满分 100 分<br>${cutoff}</p>
+      <h3>${esc(a.title)}</h3><p class="muted">${paperSummary(a)} · 满分 100 分<br>${cutoff}</p>
       <div class="student-card-bottom">${a.submittedAt
         ? `<strong class="result-score">${a.score}<small> 分</small></strong><span>查看批改 →</span>`
         : `<span>${progress}</span><strong>${action} →</strong>`}</div></a>`;
@@ -47,6 +47,6 @@ export function createStudentHomePage(ctx, route) {
     load: loadPage,
     render: () => '<div id="student-home">'+studentHome()+'</div>',
     tick: overview.tick,
-    refresh: overview.refresh,
+    poll: overview.refresh,
   };
 }

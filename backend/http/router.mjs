@@ -1,3 +1,4 @@
+import { createMistakesController } from '../controllers/mistakes.mjs';
 import { createWorkController } from '../controllers/work.mjs';
 import { createAssignmentsController } from '../controllers/assignments.mjs';
 import { createRosterController } from '../controllers/roster.mjs';
@@ -18,7 +19,16 @@ export function createDispatcher(services) {
   const roster = createRosterController(services.roster);
   const assignments = createAssignmentsController(services.assignments);
   const work = createWorkController(services.work);
+  const mistakes = createMistakesController(services.mistakes);
   const routes = [
+    ['GET', '/mistakes', mistakes.list],
+    ['GET', '/mistakes/:id/:n', mistakes.question],
+    ['GET', '/mistakes/:id/:n/original', mistakes.original],
+    ['GET', '/mistakes/:id/:n/attempts', mistakes.attempts],
+    ['POST', '/mistakes/:id/:n/attempts', mistakes.submitCorrection],
+    ['POST', '/mistakes/:id/:n/practice', mistakes.startPractice],
+    ['GET', '/mistakes/:id/:n/practice/:pid', mistakes.getPractice],
+    ['POST', '/mistakes/:id/:n/practice/:pid', mistakes.answerPractice],
     ['GET', '/assignments/:id/students/:sid', reports.review] ,
     ['GET', '/students/:sid/history', reports.history] ,
     ['GET', '/students/:sid/history/:id', reports.historyReview] ,

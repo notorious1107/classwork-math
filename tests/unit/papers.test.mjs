@@ -4,7 +4,7 @@ import { formatExpression, solution, generateQuestions } from '../../backend/sto
 import { addSubPracticeKind, binaryVariants, similarAddSubQuestion, generatePaper, paperOptions, practiceCategories } from '../../backend/domain/papers.mjs';
 import { mixedVariants, practiceOptions } from '../../backend/domain/questions.mjs';
 import { historyAssignments } from '../fixtures/history.mjs';
-import { explainQuestion } from '../../backend/corrections.mjs';
+import { explainQuestion } from '../../backend/domain/expressions.mjs';
 import { correctionQuestions } from '../fixtures/corrections.mjs';
 
 

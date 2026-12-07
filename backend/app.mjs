@@ -1,11 +1,11 @@
 import { createServer } from 'node:http';
 
 import { openStore, publishAssignment, solution, formatExpression, inferCategory, questionCategoriesFor } from './store.mjs';
-import { practiceOptions } from './questions.mjs';
-import { paperOptions } from './papers.mjs';
-import { readPreview, createPreview, publishPreview } from './previews.mjs';
 
-import { calendarMonth, beijingDateKey } from './calendar.mjs';
+
+
+
+import { calendarMonth, beijingDateKey } from './domain/calendar.mjs';
 import { assignmentStudents } from './reporting.mjs';
 import { createServices } from './services.mjs';
 import { createDispatcher } from './http/router.mjs';
@@ -54,22 +54,7 @@ function validateAnswers(answers, complete, answerMax, questionCount, answerMaxe
   return answers;
 }
 
-function validateDueAt(value, currentTime) {
-  if (value === undefined || value === null || value === '') return null;
-  // Require an explicit timezone, and reject dates that Date.parse would silently roll over.
-  const match = typeof value === 'string' && value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/);
-  if (!match) fail(400, '截止时间格式无效，请填写带时区的日期时间');
-  const [, year, month, day, hour, minute, second = '0', , zone] = match;
-  const y = Number(year), m = Number(month), d = Number(day);
-  const days = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const stamp = Date.parse(value);
-  if (y < 1 || m < 1 || m > 12 || d < 1 || d > days[m - 1] || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59 ||
-      (zone !== 'Z' && (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(4)) > 59)) || !Number.isFinite(stamp)) {
-    fail(400, '截止时间不是有效的日期时间');
-  }
-  if (stamp <= currentTime) fail(400, '截止时间须晚于当前时间（北京时间）');
-  return new Date(stamp).toISOString();
-}
+
 
 
 
@@ -88,15 +73,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
   function classFilter(url) {
     return url.searchParams.has('classId') ? validClassId(Number(url.searchParams.get('classId'))) : null;
   }
-  function assignmentSettings(input) {
-    const title = textField(input.title, '作业名称', 1, 60);
-    const classIds = input.classIds === undefined ? [1] : input.classIds;
-    if (!Array.isArray(classIds) || !classIds.length || new Set(classIds).size !== classIds.length) fail(400, '请选择至少一个班级，不能重复');
-    classIds.forEach(validClassId);
-    const dueAt = validateDueAt(input.dueAt, clock()), timeLimitMinutes = input.timeLimitMinutes ?? null;
-    if (timeLimitMinutes !== null && (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 1440)) fail(400, '个人限时请填写 1–1440 的整数分钟，或留空');
-    return { ...paperOptions(input), title, classIds, dueAt, timeLimitMinutes };
-  }
+
   const withClasses = row => services.access.withClasses(readAssignment(row));
   function canWork(a, user) {
     if (a.remediationSource) return !!rosterEntry(a.id, user.id);
@@ -108,22 +85,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
   function requireWorkAccess(a, user) { if (!canWork(a, user)) fail(404, '作业不存在'); }
   function currentStudent(user) { return db.prepare('SELECT * FROM users WHERE id=?').get(user.id); }
   const assignment = services.access.load;
-  function studentView(a, studentId, now = clock()) {
-    const s = db.prepare('SELECT * FROM submissions WHERE assignment_id=? AND student_id=?').get(a.id, studentId);
-    const start = db.prepare('SELECT started_at FROM assignment_starts WHERE assignment_id=? AND student_id=?').get(a.id, studentId);
-    const result = { ...a, ...submissionWindow(a, start?.started_at ?? null, now),
-      answers: s ? JSON.parse(s.answers) : Array(a.questionCount).fill(null), savedAt: s?.saved_at ?? null,
-      submittedAt: s?.submitted_at ?? null, score: s?.score ?? null, draftRevision: s?.draft_revision ?? 0 };
-    if (a.timeLimitMinutes) result.serverNow = new Date(now).toISOString();
-    if (a.timeLimitMinutes && !start && !s?.submitted_at) {
-      result.questions = []; result.expressions = []; result.answers = [];
-    }
-    if (s?.submitted_at) result.results = a.questions.map((q, i) => {
-      const correctAnswer = solution(q);
-      return { correctAnswer, correct: result.answers[i] === correctAnswer, missing: result.answers[i] == null || result.answers[i] === '' };
-    });
-    return result;
-  }
+  const studentView = services.access.studentView;
   const report = services.reports.reportForPaper;
   function student(id) {
     const row = db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
@@ -167,17 +129,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
       const reply = await dispatch({ req, url, query, session });
       if (reply) return writeReply(res, reply);
 
-      if (path === '/api/assignment-previews/current' && req.method === 'GET') { requireRole(user, 'teacher'); return send(200, { preview: readPreview(db, user.id) }); }
-      if (path === '/api/assignment-previews' && req.method === 'POST') {
-        requireRole(user, 'teacher'); const settings = assignmentSettings(await body(req));
-        return send(201, createPreview(db, user.id, settings, clock()));
-      }
-      const publishMatch = path.match(/^\/api\/assignment-previews\/([^/]+)\/publish$/);
-      if (publishMatch && req.method === 'POST') {
-        requireRole(user, 'teacher'); await body(req);
-        const result = publishPreview(db, user.id, decodeURIComponent(publishMatch[1]), clock(), assignmentSettings);
-        return send(result.created ? 201 : 200, report(assignment(result.id)));
-      }
+
       if (path === '/api/mistakes' && req.method === 'GET') {
         requireRole(user, 'student'); return send(200, mistakeBook(db, user.id));
       }
@@ -207,7 +159,7 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
           return send(200, practiceQuestion(db, user.id, assignmentId, questionNumber, Number(mistakeMatch[4]), input));
         }
       }
-      if (path === '/api/practice-options' && req.method === 'GET') { requireRole(user, 'teacher'); return send(200, practiceOptions); }
+
       const historyMatch = path.match(/^\/api\/students\/([1-9]\d*)\/history(?:\/([1-9]\d*))?$/);
       if (historyMatch && req.method === 'GET') {
         requireRole(user, 'teacher');
@@ -296,32 +248,14 @@ export async function createApp({ dbPath = 'data/classwork.sqlite', teacherPassw
           month, today, timeZone: 'Asia/Shanghai', total: rows.length, days: [...grouped.values()] });
       }
       if (path === '/api/classes' || path === '/api/students') requireRole(user,'teacher');
-      if (path === '/api/assignments') {
-        if (req.method === 'GET') {
-          let list = db.prepare('SELECT * FROM assignments ORDER BY id DESC').all().map(withClasses);
-          const selected = user.role === 'teacher' ? classFilter(url) : null;
-          list = list.filter(a => user.role === 'teacher' ? selected === null || a.classIds.includes(selected) : canRead(a, user));
-          if (user.role === 'teacher') return send(200, list.map(a => report(a, selected)));
-          const now = clock(), serverNow = new Date(now).toISOString();
-          return send(200, list.map(a => ({ ...studentView(a, user.id, now), serverNow })));
-        }
-        if (req.method === 'POST') {
-          requireRole(user, 'teacher');
-          const settings = assignmentSettings(await body(req));
-          const id = publishAssignment(db, settings.title, settings);
-          return send(201, report(assignment(id)));
-        }
-      }
+
 
       const match = path.match(/^\/api\/assignments\/([1-9]\d*)(?:\/(draft|submit|report|start))?$/);
       if (match) {
         const a = assignment(Number(match[1]));
         const action = match[2];
 
-        if (!action && req.method === 'GET') {
-          if (user.role === 'student' && !canRead(a, user)) fail(404, '作业不存在');
-          return send(200, user.role === 'teacher' ? report(a, classFilter(url)) : studentView(a, user.id));
-        }
+
         if (user.role === 'student') requireWorkAccess(a, user);
         if (action === 'start' && req.method === 'POST') {
           requireRole(user, 'student'); await body(req); recheckSession(); requireWorkAccess(a, currentStudent(user));

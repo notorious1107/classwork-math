@@ -1,3 +1,4 @@
+import { createAssignmentsController } from '../controllers/assignments.mjs';
 import { createRosterController } from '../controllers/roster.mjs';
 import { createAuthController } from '../controllers/auth.mjs';
 import { createReportsController } from '../controllers/reports.mjs';
@@ -14,7 +15,15 @@ export function createDispatcher(services) {
   const reports = createReportsController(services.reports);
   const auth = createAuthController(services.auth);
   const roster = createRosterController(services.roster);
+  const assignments = createAssignmentsController(services.assignments);
   const routes = [
+    ['GET', '/practice-options', assignments.options],
+    ['GET', '/assignment-previews/current', assignments.currentPreview],
+    ['POST', '/assignment-previews', assignments.createPreview],
+    ['POST', '/assignment-previews/:token/publish', assignments.publishPreview],
+    ['POST', '/assignments', assignments.publishDirect],
+    ['GET', '/assignments', assignments.list],
+    ['GET', '/assignments/:id', assignments.get],
     ['GET', '/classes', roster.listClasses],
     ['POST', '/classes', roster.createClass],
     ['PUT', '/classes/:cid', roster.renameClass],

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { binaryVariants } from './papers.mjs';
-import { mixedVariants } from './questions.mjs';
+import { binaryVariants } from './domain/papers.mjs';
+import { mixedVariants } from './domain/questions.mjs';
 import { formatExpression, insertAssignment, solution } from './store.mjs';
 import { assignmentStudents } from './reporting.mjs';
 import { questionResponses } from './analytics.mjs';

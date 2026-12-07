@@ -1,76 +1,29 @@
+import { createAssignmentsDao } from './dao/assignments.mjs';
+import { runInTransaction } from './db/transaction.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { hashPassword } from './adapters/passwords.mjs';
 export { hashPassword, verifyPassword } from './adapters/passwords.mjs';
-import { paperOptions, generatePaper } from './papers.mjs';
-import { initializePreviews } from './preview-store.mjs';
+import { paperOptions, generatePaper } from './domain/papers.mjs';
+import { initializePreviews } from './db/preview-schema.mjs';
 import { initializeAssignmentRoster } from './assignment-roster.mjs';
-export { categories, questionCounts } from './papers.mjs';
+export { categories, questionCounts } from './domain/papers.mjs';
 
 
 export function generateQuestions(category = 'add-sub-20', questionCount = 10, options) {
   return generatePaper(paperOptions({ ...options, category, questionCount })).questions;
 }
 
-export function publishAssignment(db, title, { category = 'add-sub-20', questionCount = 10, dueAt = null, timeLimitMinutes = null, classIds = [1], ...input } = {}) {
-  const options = { ...paperOptions({ ...input, category, questionCount }), title, dueAt, timeLimitMinutes, classIds };
-  const paper = generatePaper(options);
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const id = insertAssignment(db, options, paper);
-    db.exec('COMMIT'); return id;
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+export function publishAssignment(db, title, {category='add-sub-20', questionCount=10, dueAt=null, timeLimitMinutes=null, classIds=[1], ...input} = {}) {
+  const settings = {...paperOptions({...input,category,questionCount}),title,dueAt,timeLimitMinutes,classIds};
+  const paper = generatePaper(settings);
+  return runInTransaction(db,() => insertAssignment(db,settings,paper));
 }
-// Call inside a transaction so a preview publication and its published id are committed together.
-export function insertAssignment(db, options, paper, createdAt = new Date().toISOString(), remediation = null) {
-  const result = db.prepare(`INSERT INTO assignments(title,questions,created_at,category,due_at,time_limit_minutes,question_count,difficulty,mixed_grade,knowledge_points,selected_categories,question_categories)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(options.title, JSON.stringify(paper.questions), createdAt, options.category, options.dueAt ?? null, options.timeLimitMinutes ?? null,
-      paper.questions.length, options.difficulty, options.grade, options.knowledgePoints.length ? JSON.stringify(options.knowledgePoints) : null,
-      JSON.stringify(options.selectedCategories), JSON.stringify(paper.questionCategories));
-  const id = Number(result.lastInsertRowid);
-  if (remediation) db.prepare('INSERT INTO remedial_assignments VALUES(?,?,?)').run(id, remediation.assignmentId, remediation.questionNumber);
-  for (const classId of options.classIds) db.prepare('INSERT INTO assignment_classes(assignment_id,class_id) VALUES(?,?)').run(id, classId);
-  if (remediation) {
-    const enroll = db.prepare('INSERT INTO assignment_roster(assignment_id,student_id,class_id) VALUES(?,?,?)');
-    for (const studentId of remediation.studentIds) enroll.run(id, studentId, remediation.classId);
-  }
-  return id;
+export function insertAssignment(db,settings,paper,createdAt = new Date().toISOString(),remediation = null) {
+  return createAssignmentsDao(db).insertPaper(settings,paper,createdAt,remediation);
 }
-export function questionCategoriesFor(row, questions = JSON.parse(row.questions)) {
-  return row.question_categories ? JSON.parse(row.question_categories) : questions.map(q => row.category === 'composite' ? inferCategory([q]) : row.category ?? inferCategory(questions));
-}
-
-const operators = {
-  '+': { symbol: '＋', precedence: 1, apply: (a, b) => a + b },
-  '-': { symbol: '−', precedence: 1, apply: (a, b) => a - b },
-  '*': { symbol: '×', precedence: 2, apply: (a, b) => a * b },
-  '/': { symbol: '÷', precedence: 2, apply: (a, b) => a / b }
-};
-const aliases = { '＋': '+', '−': '-', '×': '*', '÷': '/' };
-function operator(op) {
-  const key = aliases[op] ?? op;
-  if (!Object.hasOwn(operators, key)) throw new Error('题目含有未知的运算符');
-  return operators[key];
-}
-export function solution(q) {
-  if (typeof q === 'number') return q;
-  return operator(q.op).apply(solution(q.a), solution(q.b));
-}
-export function inferCategory(questions) {
-  if (questions.some(q => typeof q.a !== 'number' || typeof q.b !== 'number')) return 'mixed-100';
-  const productsOrQuotients = questions.filter(q => operator(q.op).precedence === 2).length;
-  if (productsOrQuotients === 0) return 'add-sub-20';
-  return productsOrQuotients === questions.length ? 'mul-div-20' : 'mixed-100';
-}
-export function formatExpression(q, parentPrecedence = 0, right = false) {
-  if (typeof q === 'number') return String(q);
-  const { symbol, precedence } = operator(q.op);
-  const expression = `${formatExpression(q.a, precedence)} ${symbol} ${formatExpression(q.b, precedence, true)}`;
-  // Equal-precedence operations normally group from the left.
-  return precedence < parentPrecedence || (right && precedence === parentPrecedence)
-    ? `(${expression})` : expression;
-}
+export { solution, formatExpression, questionCategoriesFor, inferCategory } from './domain/expressions.mjs';
 
 function upgradeCorrectionAttempts(db) {
   const columns = new Set(db.prepare('PRAGMA table_info(correction_attempts)').all().map(row => row.name));

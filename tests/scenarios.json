@@ -1457,6 +1457,20 @@
       "file": "tests/service/accounts.test.mjs",
       "expectation": "作业时钟独立于身份，重设后旧会话失效",
       "origin": null
+    },
+    {
+      "id": "dao-publication",
+      "layer": "dao",
+      "file": "tests/dao/publication.test.mjs",
+      "expectation": "班级关联失败回滚整卷，下次发布可用",
+      "origin": null
+    },
+    {
+      "id": "service-publish",
+      "layer": "service",
+      "file": "tests/service/publish.test.mjs",
+      "expectation": "预览按教师隔离，重复确认沿用题序和作业号",
+      "origin": null
     }
   ],
   "operations": [

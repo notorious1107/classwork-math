@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { practiceCategories } from '../../backend/papers.mjs';
+import { practiceCategories } from '../../backend/domain/papers.mjs';
 import { createHistoryClass, teacherPassword, snapshot, studentPassword } from '../fixtures/history.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { withBook } from '../fixtures/corrections.mjs';

@@ -1,6 +1,6 @@
 import { solution } from './store.mjs';
 import { dateRangeFilters } from './records.mjs';
-import { beijingDateKey } from './calendar.mjs';
+import { beijingDateKey } from './domain/calendar.mjs';
 
 export function analyticsFilters(url, now) {
   if (url.searchParams.has('from') || url.searchParams.has('to')) return dateRangeFilters(url);

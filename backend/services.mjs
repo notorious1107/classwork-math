@@ -1,3 +1,6 @@
+import { createSubmissionsDao } from './dao/submissions.mjs';
+import { createAssignmentsService } from './services/assignments.mjs';
+import { createPreviewsDao } from './dao/previews.mjs';
 import { createAccountsDao } from './dao/accounts.mjs';
 import { runInTransaction } from './db/transaction.mjs';
 import { createAuthService } from './services/auth.mjs';
@@ -13,7 +16,9 @@ export function createServices({ db, clock = Date.now, authClock = Date.now }) {
   const accounts = createAccountsDao(db), tx = fn => runInTransaction(db,fn);
   const auth = createAuthService({accounts,classes,authClock,tx});
   const roster = createRosterService({accounts,classes,tx});
-  const access = createAssignmentAccess({ assignments });
+  const submissions = createSubmissionsDao(db);
+  const access = createAssignmentAccess({ assignments, submissions, clock });
   const reports = createReportsService({ reports:createReportsDao(db), classes, access, clock, auth });
-  return { reports, access, auth, roster };
+  const publication = createAssignmentsService({assignments,access,classes,previews:createPreviewsDao(db),reports,tx,clock});
+  return { reports, access, auth, roster, assignments:publication };
 }

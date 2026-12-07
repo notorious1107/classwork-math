@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatExpression, solution, generateQuestions } from '../../backend/store.mjs';
-import { addSubPracticeKind, binaryVariants, similarAddSubQuestion, generatePaper, paperOptions, practiceCategories } from '../../backend/papers.mjs';
-import { mixedVariants, practiceOptions } from '../../backend/questions.mjs';
+import { addSubPracticeKind, binaryVariants, similarAddSubQuestion, generatePaper, paperOptions, practiceCategories } from '../../backend/domain/papers.mjs';
+import { mixedVariants, practiceOptions } from '../../backend/domain/questions.mjs';
 import { historyAssignments } from '../fixtures/history.mjs';
 import { explainQuestion } from '../../backend/corrections.mjs';
 import { correctionQuestions } from '../fixtures/corrections.mjs';

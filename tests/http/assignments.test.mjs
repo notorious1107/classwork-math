@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../../backend/app.mjs';
 import { solution } from '../../backend/store.mjs';
-import { practiceCategories } from '../../backend/papers.mjs';
+import { practiceCategories } from '../../backend/domain/papers.mjs';
 import { snapshot } from '../fixtures/history.mjs';
 import { request as httpRequest } from 'node:http';
 import { withPreview } from '../fixtures/previews.mjs';

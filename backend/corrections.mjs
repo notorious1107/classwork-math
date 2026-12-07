@@ -1,41 +1,10 @@
 import { solution, formatExpression, questionCategoriesFor } from './store.mjs';
-import { addSubPracticeKind, similarAddSubQuestion } from './papers.mjs';
+import { addSubPracticeKind, similarAddSubQuestion } from './domain/papers.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
-const opInfo = op => {
-  if (['+', '＋'].includes(op)) return { precedence: 1, name: '加法' };
-  if (['-', '−'].includes(op)) return { precedence: 1, name: '减法' };
-  return { precedence: 2, name: ['*', '×'].includes(op) ? '乘法' : '除法' };
-};
-// Ready operations are ordered by visible parentheses, then precedence, then left to right.
-function readyOperations(q, path = [], parentPrecedence = 0, right = false, depth = 0, ready = []) {
-  if (typeof q === 'number') return ready;
-  const { precedence } = opInfo(q.op);
-  const bracketDepth = depth + Number(precedence < parentPrecedence || (right && precedence === parentPrecedence));
-  if (typeof q.a === 'number' && typeof q.b === 'number') ready.push({ q, path, depth: bracketDepth, precedence });
-  else {
-    readyOperations(q.a, [...path, 'a'], precedence, false, bracketDepth, ready);
-    readyOperations(q.b, [...path, 'b'], precedence, true, bracketDepth, ready);
-  }
-  return ready;
-}
-function replaceAt(q, path, value) {
-  if (!path.length) return value;
-  const [key, ...rest] = path;
-  return { ...q, [key]: replaceAt(q[key], rest, value) };
-}
-export function explainQuestion(question) {
-  let current = question;
-  const steps = [];
-  while (typeof current !== 'number') {
-    const ready = readyOperations(current).sort((a, b) => b.depth - a.depth || b.precedence - a.precedence);
-    const next = ready[0], result = solution(next.q), before = formatExpression(current);
-    current = replaceAt(current, next.path, result);
-    const reason = next.depth ? `先算小括号内的${opInfo(next.q.op).name}。` : typeof current === 'number' ? `算出${opInfo(next.q.op).name}的结果。` : next.precedence === 2 ? '先算乘除；同级运算从左往右算。' : '同级运算从左往右算。';
-    steps.push({ before, calculation: `${formatExpression(next.q)} ＝ ${result}`, after: formatExpression(current), reason });
-  }
-  return { correctAnswer: current, steps };
-}
+export { explainQuestion } from './domain/expressions.mjs';
+import { explainQuestion } from './domain/expressions.mjs';
+
 
 export function mistakeSource(db, studentId, assignmentId, questionNumber) {
   if (!Number.isSafeInteger(assignmentId) || !Number.isSafeInteger(questionNumber)) fail(404, '错题不存在');

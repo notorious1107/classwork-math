@@ -1,5 +1,5 @@
 import { categories } from './store.mjs';
-import { practiceOptions } from './questions.mjs';
+import { practiceOptions } from './domain/questions.mjs';
 
 const invalid = message => { throw Object.assign(new Error(message), { status: 400 }); };
 function dateFilter(value, label) {

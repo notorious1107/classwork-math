@@ -1387,7 +1387,436 @@
       "layer": "unit",
       "expectation": "递归执行并报告漏跑、跳过、重复、失败与语法错误",
       "origin": null
+    },
+    {
+      "id": "transport",
+      "layer": "http",
+      "file": "tests/http/transport.test.mjs",
+      "expectation": "代理保留会话、静态资源策略与公共拒绝顺序",
+      "origin": null
+    },
+    {
+      "id": "operation-denials",
+      "layer": "http",
+      "file": "tests/http/transport.test.mjs",
+      "expectation": "逐项核对公开入口和受保护操作的拒绝响应",
+      "origin": null
+    },
+    {
+      "id": "ordinary-rollback",
+      "layer": "http",
+      "file": "tests/http/rollback.test.mjs",
+      "expectation": "发布中断后保留预览，重试只生成一份完整作业",
+      "origin": null
+    },
+    {
+      "id": "remedial-rollback",
+      "layer": "http",
+      "file": "tests/http/rollback.test.mjs",
+      "expectation": "发布中断后保留预览，重试只生成一份完整作业",
+      "origin": null
     }
   ],
-  "operations": []
+  "operations": [
+    {
+      "method": "GET",
+      "pathTemplate": "/health",
+      "successCaseIds": [
+        "transport"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/login",
+      "successCaseIds": [
+        "api-227"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/me",
+      "successCaseIds": [
+        "api-227"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/logout",
+      "successCaseIds": [
+        "api-343"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/me/password",
+      "successCaseIds": [
+        "passwords-6"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/students/:sid/password",
+      "successCaseIds": [
+        "passwords-27"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/classes",
+      "successCaseIds": [
+        "phase3-206"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/classes",
+      "successCaseIds": [
+        "phase3-206"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/classes/:cid",
+      "successCaseIds": [
+        "transport"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/students",
+      "successCaseIds": [
+        "roster-60"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/students",
+      "successCaseIds": [
+        "api-235"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/students/:sid",
+      "successCaseIds": [
+        "phase3-40"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/students/import",
+      "successCaseIds": [
+        "roster-60"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/practice-options",
+      "successCaseIds": [
+        "transport"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignment-previews/current",
+      "successCaseIds": [
+        "previews-60"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/assignment-previews",
+      "successCaseIds": [
+        "previews-60"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/assignment-previews/:token/publish",
+      "successCaseIds": [
+        "ordinary-rollback"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/assignments",
+      "successCaseIds": [
+        "api-249"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignments",
+      "successCaseIds": [
+        "api-249"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignments/:id",
+      "successCaseIds": [
+        "api-249"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/assignments/:id/start",
+      "successCaseIds": [
+        "phase3-108"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/assignments/:id/draft",
+      "successCaseIds": [
+        "drafts-12"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/assignments/:id/submit",
+      "successCaseIds": [
+        "drafts-12"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignments/:id/report",
+      "successCaseIds": [
+        "api-274"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignments/:id/report.xlsx",
+      "successCaseIds": [
+        "grade-export-8"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/assignments/:id/students/:sid",
+      "successCaseIds": [
+        "records-27"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/students/:sid/history",
+      "successCaseIds": [
+        "records-72"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/students/:sid/history/:id",
+      "successCaseIds": [
+        "phase3-40"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/calendar",
+      "successCaseIds": [
+        "calendar-9"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/analytics",
+      "successCaseIds": [
+        "analytics-100"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/mistakes",
+      "successCaseIds": [
+        "corrections-146"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/mistakes/:id/:n",
+      "successCaseIds": [
+        "corrections-146"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/mistakes/:id/:n/original",
+      "successCaseIds": [
+        "corrections-146"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/mistakes/:id/:n/attempts",
+      "successCaseIds": [
+        "corrections-146"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/mistakes/:id/:n/attempts",
+      "successCaseIds": [
+        "corrections-146"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/mistakes/:id/:n/practice",
+      "successCaseIds": [
+        "corrections-85"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "GET",
+      "pathTemplate": "/mistakes/:id/:n/practice/:pid",
+      "successCaseIds": [
+        "corrections-85"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/mistakes/:id/:n/practice/:pid",
+      "successCaseIds": [
+        "corrections-85"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/analytics/remedial-previews",
+      "successCaseIds": [
+        "analytics-49"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    },
+    {
+      "method": "POST",
+      "pathTemplate": "/analytics/remedial-previews/:token/publish",
+      "successCaseIds": [
+        "remedial-rollback"
+      ],
+      "rejectionCaseIds": [
+        "operation-denials"
+      ]
+    }
+  ]
 }

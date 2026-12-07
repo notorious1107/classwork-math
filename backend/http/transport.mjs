@@ -28,7 +28,7 @@ export function writeReply(res, reply) {
 const statuses = { invalid:400, unauthenticated:401, forbidden:403, missing:404, method:405,
   conflict:409, oversize:413, media:415, ungeneratable:422, rateLimited:429 };
 export function errorReply(error, logger) {
-  const status = statuses[error.kind] ?? error.status;
+  const status = Object.hasOwn(statuses, error.kind) ? statuses[error.kind] : undefined;
   if (status) return json({error:error.message,...error.details}, status);
   logger.error(error);
   return json({error:'服务暂时不可用，请稍后重试'},500);

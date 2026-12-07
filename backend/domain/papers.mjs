@@ -1,10 +1,11 @@
+import { fault } from './validation.mjs';
 import { randomInt } from 'node:crypto';
 import { generateMixed, mixedOptions } from './questions.mjs';
 
 export const practiceCategories = ['add-sub-20', 'mul-div-20', 'mixed-100'];
 export const categories = [...practiceCategories, 'composite'];
 export const questionCounts = [10, 20, 50];
-const invalid = message => { throw Object.assign(new Error(message), { status: 400 }); };
+const invalid = message => { throw Object.assign(fault('invalid', message), { status: 400 }); };
 export function paperOptions(input = {}) {
   const category = input.category === undefined ? 'add-sub-20' : input.category, questionCount = input.questionCount === undefined ? 10 : input.questionCount, difficulty = input.difficulty === undefined ? 'basic' : input.difficulty;
   if (!categories.includes(category)) invalid('请选择一种有效题型');

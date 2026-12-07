@@ -4,7 +4,7 @@ export const beijingDateKey = value => new Date(Date.parse(value) + 8 * 60 * 60_
 
 export function calendarMonth(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.slice(0, 4)) < 1) {
-    throw Object.assign(new Error('月份请使用有效的 YYYY-MM 格式'), { status: 400 });
+    fail('invalid', '月份请使用有效的 YYYY-MM 格式');
   }
   const last = new Date(`${month}-01T00:00:00Z`);
   last.setUTCMonth(last.getUTCMonth() + 1); last.setUTCDate(0);

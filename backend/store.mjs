@@ -1,13 +1,11 @@
 import { createAssignmentsDao } from './dao/assignments.mjs';
 import { runInTransaction } from './db/transaction.mjs';
-
+import { paperOptions, generatePaper } from './domain/papers.mjs';
 
 export { hashPassword, verifyPassword } from './adapters/passwords.mjs';
-import { paperOptions, generatePaper } from './domain/papers.mjs';
 
 export { openStore } from './db/open.mjs';
 export { categories, questionCounts } from './domain/papers.mjs';
-
 
 export function generateQuestions(category = 'add-sub-20', questionCount = 10, options) {
   return generatePaper(paperOptions({ ...options, category, questionCount })).questions;

@@ -1,9 +1,10 @@
+import { fault } from '../domain/validation.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { Open } from 'unzipper-esm';
 
 
 export const rosterMaxBytes = 512 * 1024;
-const invalid = message => { throw Object.assign(new Error(message), { kind: 'invalid', status: 400 }); };
+const invalid = message => { throw Object.assign(fault('invalid', message), { status: 400 }); };
 
 function csvRows(source) {
   const rows = [];

@@ -1,7 +1,8 @@
+import { fail } from './validation.mjs';
 import { categories } from './papers.mjs';
 import { practiceOptions } from './questions.mjs';
 
-const invalid = message => { throw Object.assign(new Error(message), { status: 400 }); };
+const invalid = message => fail('invalid', message);
 function dateFilter(value, label) {
   if (!value) return '';
   const stamp = Date.parse(`${value}T00:00:00Z`);

@@ -1,3 +1,4 @@
+import { fail } from './validation.mjs';
 import { solution } from './expressions.mjs';
 import { dateRangeFilters } from './records.mjs';
 import { beijingDateKey } from './calendar.mjs';
@@ -10,7 +11,7 @@ export function analyticsSelection(query) {
   const keys = ['assignmentId', 'questionNumber'];
   if (!keys.some(k => query[k] !== undefined)) return null;
   if (!keys.every(k => /^[1-9]\d*$/.test(query[k] ?? '') && Number.isSafeInteger(Number(query[k])))) {
-    throw Object.assign(new Error('请选择有效的作业和题号'), { status: 400 });
+    fail('invalid', '请选择有效的作业和题号');
   }
   return Object.fromEntries(keys.map(k => [k, Number(query[k])]));
 }
@@ -44,7 +45,7 @@ export function aggregatePractice(papers, selection) {
       };
     });
   }
-  if (selection && !selectedQuestion) throw Object.assign(new Error('当前班级和日期范围内没有这道题'), { status: 404 });
+  if (selection && !selectedQuestion) fail('missing', '当前班级和日期范围内没有这道题');
   questions.sort((a, b) => b.errorCount - a.errorCount || (b.errorRate ?? 0) - (a.errorRate ?? 0) || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.assignmentId - a.assignmentId || a.questionNumber - b.questionNumber);
   return { summary: { assignmentCount: assignments.length, total, submitted: allSubmitted.length, pending: total - allSubmitted.length, average: mean(allSubmitted) }, assignments, questions, selectedQuestion };
 }

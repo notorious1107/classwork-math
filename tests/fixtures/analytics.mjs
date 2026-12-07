@@ -1,3 +1,5 @@
+import { withClasswork } from '../support/site.mjs';
+import { createHistoryClass, teacherPassword } from './history.mjs';
 import { insertFixturePaper } from './papers.mjs';
 
 export function seedAnalytics(db) {
@@ -18,4 +20,10 @@ export function seedAnalytics(db) {
   save(b,'lin',key.map((n,i)=>i<4?n+1:n),60);
   save(b,'draft',[9,...Array(9).fill(null)],null,false);
   return {ids,a,b,key};
+}
+
+export async function withAnalytics(run, legacy = false) {
+  return withClasswork(ctx => run({ db: ctx.db(), login: (u = 'teacher', p = legacy ? teacherPassword : 'Teacher123!') => ctx.login(u, p),
+    request: (path, cookie, data, method = data ? 'POST' : 'GET') => ctx.request(path, cookie, method, data) }),
+    legacy ? createHistoryClass : undefined, Date.parse('2026-11-23T16:05:00Z'));
 }

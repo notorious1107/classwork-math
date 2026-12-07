@@ -14,7 +14,10 @@
     "test": "node scripts/run-tests.mjs node",
     "check": "node scripts/check.mjs",
     "test:unit": "node scripts/run-tests.mjs unit",
-    "test:tz": "node scripts/run-tests.mjs tz"
+    "test:tz": "node scripts/run-tests.mjs tz",
+    "test:http": "node scripts/run-tests.mjs http",
+    "test:ui": "node scripts/run-tests.mjs ui",
+    "test:migration": "node scripts/run-tests.mjs migration"
   },
   "devDependencies": {
     "fflate": "0.8.3",

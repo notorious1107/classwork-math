@@ -1,85 +1,61 @@
 import { test } from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createApp } from '../backend/app.mjs';
-import { explainQuestion } from '../backend/corrections.mjs';
-import { similarAddSubQuestion } from '../backend/papers.mjs';
-import { publishAssignment, solution } from '../backend/store.mjs';
-import { correctionQuestions, seedCorrections } from './correction-fixture.mjs';
-import { createHistoryClass, snapshot, studentPassword, teacherPassword, historyAssignments } from './history-fixture.mjs';
+import { publishAssignment, solution } from '../../backend/store.mjs';
+import { seedAnalytics, withAnalytics } from '../fixtures/analytics.mjs';
+import { snapshot } from '../fixtures/history.mjs';
+import { seedCorrections, withBook } from '../fixtures/corrections.mjs';
 
-async function withBook(run, seed) {
-  const dir = await mkdtemp(join(tmpdir(), 'classwork-corrections-')), dbPath = join(dir, 'test.sqlite');
-  if (seed) await seed(dbPath);
-  let app;
-  async function start() { app = await createApp({ dbPath }); await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve)); }
-  async function stop() { app.server.closeAllConnections(); await new Promise(resolve => app.server.close(resolve)); app.db.close(); }
-  await start();
-  const request = async (path, cookie, method = 'GET', data) => {
-    const response = await fetch(`http://127.0.0.1:${app.server.address().port}/api${path}`, { method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: data === undefined ? undefined : JSON.stringify(data) });
-    return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie')?.split(';')[0] };
-  };
-  const login = async (username, password = 'Teacher123!') => { const result = await request('/login', null, 'POST', { username, password }); assert.equal(result.status, 200); return result.cookie; };
-  try { await run({ db: app.db, request, login, restart: async () => { await stop(); await start(); return app.db; } }); }
-  finally { await stop(); await rm(dir, { recursive: true, force: true }); }
-}
+const range = '/analytics?classId=1&from=2026-11-17&to=2026-11-19';
 
-test('[corrections-30] 沿用旧订正表，逐题接续编号并保留原答案、时间和请求记录', async () => {
-  const requests = '/mistakes/33/1/attempts';
-  await withBook(async ({ request, login, restart }) => {
-    const pupil = await login('pupil3', studentPassword);
-    const history = await request(requests, pupil);
-    assert.equal(history.status, 200);
-    assert.deepEqual(history.body.map(a => [a.attemptNumber, a.answer, a.submittedAt]), [
-      [1, 0, '2026-10-01T08:00:00Z'], [2, 27, '2026-10-02T08:00:00Z']
-    ]);
-    const again = await request(requests, pupil, 'POST', { answer: 27, requestId: 'legacy-request-002' });
-    assert.equal(again.status, 200);
-    assert.equal(again.body.attempt.attemptNumber, 2);
-    const next = await request(requests, pupil, 'POST', { answer: 27, requestId: 'review-attempt-003' });
-    assert.equal(next.status, 201);
-    assert.equal(next.body.attempt.attemptNumber, 3);
-    const reopened = await restart();
-    assert.equal((await request(requests, pupil)).body.length, 3);
-    assert.deepEqual(reopened.prepare('PRAGMA foreign_key_check').all(), []);
-  }, async path => {
-    await createHistoryClass(path);
-    const db = new DatabaseSync(path);
-    try {
-      db.exec(`CREATE TABLE correction_attempts (
-        id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES users(id),
-        assignment_id INTEGER NOT NULL REFERENCES assignments(id), question_number INTEGER NOT NULL CHECK(question_number > 0),
-        answer INTEGER NOT NULL, correct INTEGER NOT NULL CHECK(correct IN (0,1)), created_at TEXT NOT NULL,
-        request_key TEXT NOT NULL, UNIQUE(student_id,request_key),
-        FOREIGN KEY(assignment_id,student_id) REFERENCES submissions(assignment_id,student_id)
-      );`);
-      const add = db.prepare('INSERT INTO correction_attempts VALUES (NULL,3,33,1,?,?,?,?)');
-      add.run(0, 0, '2026-10-01T08:00:00Z', 'legacy-request-001');
-      add.run(27, 1, '2026-10-02T08:00:00Z', 'legacy-request-002');
-    } finally { db.close(); }
-  });
-});
-
-test('[corrections-66] 20 以内每道一步加减法都能换数，首题和连续再练均保留运算及进退位', () => {
-  for (const op of ['+', '-']) for (let a = 0; a <= 20; a++) for (let b = 0; b <= 20; b++) {
-    const original = { a, b, op }, result = solution(original);
-    if (result < 0 || result > 20) continue;
-    const history = [];
-    for (let i = 0; i < 3; i++) {
-      const q = similarAddSubQuestion(original, history);
-      assert.equal(q.op, op);
-      assert.ok([q.a, q.b, solution(q)].every(n => Number.isInteger(n) && n >= 0 && n <= 20));
-      assert.equal(op === '+' ? q.a % 10 + q.b % 10 >= 10 : q.a % 10 < q.b % 10,
-        op === '+' ? a % 10 + b % 10 >= 10 : a % 10 < b % 10);
-      for (const previous of [original, ...history.slice(0, 1)]) {
-        assert.notEqual(q.a, previous.a); assert.notEqual(q.b, previous.b); assert.notEqual(solution(q), solution(previous));
-      }
-      history.unshift(q);
+test('[analytics-49] 从常错题点名预览再发布，原卷与普通预览独立，定向权限覆盖列表、读写与后来入班学生', async () => {
+  await withAnalytics(async ({ db, request, login }) => {
+    const {ids,a} = seedAnalytics(db), teacher = await login(), lin = await login('lin'), nan = await login('nan');
+    const draftPupil = await login('draft'), outsider = await login('zhou');
+    const original = db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all();
+    const path = '/analytics/remedial-previews', settings = { assignmentId:a, questionNumber:1, classId:1, studentIds:[ids.lin] };
+    const regular = (await request('/assignment-previews',teacher,{ title:'尚未发布的全班卷' })).body;
+    assert.equal((await request(path,lin,settings)).status,403);
+    for (const studentIds of [[],[ids.lin,ids.lin],[ids.nan],[ids.draft],[ids.blank],[ids.zhou],[ids.lin,ids.nan]]) {
+      assert.equal((await request(path,teacher,{...settings,studentIds})).status,400);
     }
-  }
+    const selected = (await request(path,teacher,settings)).body;
+    const publish = preview => `${path}/${preview.previewId}/publish`;
+    assert.equal(selected.expressions.length,5);
+    assert.deepEqual(selected.studentIds,[ids.lin]);
+    assert.equal(new Set(selected.expressions).size,5);
+    assert.ok(selected.expressions.every(e => e.includes('−') && e !== '8 − 8'));
+    const detail = (await request(range + `&assignmentId=${a}&questionNumber=1`,teacher)).body.selectedQuestion;
+    assert.deepEqual(detail.remedialPreview,selected);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM assignments').get().n,2);
+    const replacement = (await request(path,teacher,settings)).body;
+    assert.equal((await request(publish(selected),teacher,{})).status,409);
+    assert.equal((await request(publish(replacement),lin,{})).status,403);
+    const responses = await Promise.all([request(publish(replacement),teacher,{}),request(publish(replacement),teacher,{})]);
+    assert.deepEqual(responses.map(r=>r.status).sort(),[200,201]); assert.equal(responses[0].body.id,responses[1].body.id);
+    const id = responses[0].body.id, work = `/assignments/${id}`, view = (await request(work,lin)).body;
+    assert.deepEqual(view.expressions,replacement.expressions);
+    assert.deepEqual(view.remediationSource,{assignmentId:a,questionNumber:1});
+    assert.equal((await request('/assignment-previews/current',teacher)).body.preview.previewId,regular.previewId);
+    assert.deepEqual(db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all(),original);
+    for (const cookie of [nan,draftPupil,outsider]) {
+      assert.ok(!(await request('/assignments',cookie)).body.some(row=>row.id===id));
+      for (const [suffix,data,method] of [['',undefined,'GET'],['/start',{},'POST'],['/draft',{answers:[1,2,3,4,5]},'PUT'],['/submit',{answers:[1,2,3,4,5]},'POST']])
+        assert.equal((await request(work+suffix,cookie,data,method)).status,404);
+    }
+    const newcomer = await request('/students',teacher,{username:'late01',name:'后来入班',classId:1,password:'Teacher123!'});
+    assert.equal(newcomer.status,201); assert.equal((await request(work,await login('late01'))).status,404);
+    await request(`/students/${ids.zhou}`,teacher,{classId:1},'PUT');
+    assert.equal((await request(work,outsider)).status,404);
+    const answers = view.questions.map(solution);
+    assert.equal((await request(work+'/draft',lin,{answers},'PUT')).status,200);
+    assert.equal((await request(work+'/submit',lin,{answers})).body.score,100);
+    const report = (await request(work+'/report?classId=1',teacher)).body;
+    assert.deepEqual(report.students.map(s=>s.id),[ids.lin]); assert.equal(report.average,100);
+    assert.equal((await request(`/students/${ids.nan}/history?classId=1`,teacher)).body.assignments.some(row=>row.id===id),false);
+    // A submitted blank counts among the source question's errors, but an unsubmitted draft does not.
+    assert.equal((await request(path,teacher,{...settings,questionNumber:2})).status,201);
+    assert.equal((await request(path,teacher,{...settings,questionNumber:2,studentIds:[ids.draft]})).status,400);
+  });
 });
 
 test('[corrections-85] 订正正确后独立生成并批改同类新题，重试、重启和换账号均保留题目归属', async () => {
@@ -126,21 +102,6 @@ test('[corrections-85] 订正正确后独立生成并批改同类新题，重试
     assert.equal((await request(base + '/attempts', pupil)).body.length, 1);
     assert.deepEqual(snapshot(reopened), before);
   });
-});
-
-test('[corrections-131] 订正逐步讲解遵循可见括号、乘除优先和从左往右，保留原题', () => {
-  const original = structuredClone(correctionQuestions);
-  const nested = explainQuestion(correctionQuestions[0]);
-  assert.equal(nested.correctAnswer, 13);
-  assert.deepEqual(nested.steps.map(s => s.after), ['24 ÷ 4 ＋ 7', '6 ＋ 7', '13']);
-  assert.deepEqual(nested.steps.map(s => s.calculation), ['36 − 12 ＝ 24', '24 ÷ 4 ＝ 6', '6 ＋ 7 ＝ 13']);
-  assert.ok(nested.steps[0].reason.includes('小括号'));
-  assert.deepEqual(explainQuestion(correctionQuestions[1]).steps.map(s => s.after), ['24 ÷ 4', '6']);
-  // The left subtree is addition, but the independent multiplication on the right must go first.
-  assert.deepEqual(explainQuestion(correctionQuestions[2]).steps.map(s => s.after), ['3 ＋ 5 ＋ 12', '8 ＋ 12', '20']);
-  assert.equal(explainQuestion(correctionQuestions[3]).correctAnswer, 0);
-  for (const a of historyAssignments) a.questions.forEach((q, i) => assert.equal(explainQuestion(q).correctAnswer, a.key[i]));
-  assert.deepEqual(correctionQuestions, original);
 });
 
 test('[corrections-146] 错题本只收首次已交错题，订正独立计次、幂等、隔离并在重启后保留', async () => {
@@ -200,19 +161,4 @@ test('[corrections-146] 错题本只收首次已交错题，订正独立计次�
     assert.equal(reopened.prepare('SELECT COUNT(*) AS n FROM correction_attempts').get().n, 3);
     assert.deepEqual(snapshot(reopened), afterMove);
   });
-});
-
-test('[corrections-205] 升级前 basic、advanced、空难度的原题草稿成绩不变，旧错题可独立订正', async () => {
-  await withBook(async ({ db, request, login, restart }) => {
-    const before = snapshot(db), pupil = await login('pupil3', studentPassword);
-    const items = (await request('/mistakes', pupil)).body;
-    assert.deepEqual([...new Set(items.map(i => i.assignmentId))].sort((a, b) => a - b), [11, 22, 33]);
-    const result = await request('/mistakes/33/1/attempts', pupil, 'POST', { answer: 27, requestId: 'legacy-attempt-001' });
-    assert.equal(result.status, 201); assert.equal(result.body.attempt.correct, true); assert.equal(result.body.steps[0].calculation, '3 × 8 ＝ 24');
-    assert.deepEqual(snapshot(db), before);
-    const reopened = await restart(); assert.deepEqual(snapshot(reopened), before);
-    const teacher = await login('teacher', teacherPassword);
-    assert.equal((await request('/assignments/33/report?classId=1', teacher)).body.students.find(s => s.id === 3).score, 70);
-    assert.equal((await request('/mistakes/33/1/attempts', pupil)).body.length, 1);
-  }, createHistoryClass);
 });

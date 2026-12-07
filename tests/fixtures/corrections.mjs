@@ -1,4 +1,5 @@
-import { publishAssignment } from '../backend/store.mjs';
+import { withClasswork } from '../support/site.mjs';
+import { insertFixturePaper } from './papers.mjs';
 
 const q = (a, op, b) => ({ a, op, b });
 export const correctionQuestions = [q(q(q(36, '-', 12), '/', 4), '+', 7), q(24, '/', q(12, '/', 3)), q(q(3, '+', 5), '+', q(2, '*', 6)),
@@ -11,8 +12,8 @@ export function seedCorrections(db) {
     students[username] = Number(db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,'student',1 FROM users WHERE role='teacher'").run(username, name).lastInsertRowid);
   }
   const make = (title, questions, stamp) => {
-    const id = publishAssignment(db, title, { category: 'mixed-100', questionCount: questions.length, knowledgePoints: ['parentheses', 'precedence'], difficulty: 'advanced', dueAt: '2026-11-19T12:00:00Z' });
-    db.prepare('UPDATE assignments SET questions=?,created_at=? WHERE id=?').run(JSON.stringify(questions), stamp, id); return id;
+    return insertFixturePaper(db, { title, questions, createdAt: stamp, category: 'mixed-100',
+      knowledgePoints: ['parentheses','precedence'], difficulty: 'advanced', dueAt: '2026-11-19T12:00:00Z' });
   };
   const shared = make('括号与运算顺序 <b>', correctionQuestions, '2026-11-17T01:00:00Z');
   const second = make('另一份同题练习', correctionQuestions, '2026-11-23T16:00:00Z');
@@ -27,3 +28,5 @@ export function seedCorrections(db) {
   insert.run(fifty, students.learner, JSON.stringify(Array.from({ length: 50 }, (_, i) => i === 49 ? 0 : correctionKeys[i % 10])), '2026-11-17T04:00:00Z', '2026-11-17T04:00:00Z', 98);
   return { shared, second, fifty, students, firstAnswers };
 }
+
+export const withBook = (run, seed) => withClasswork(ctx => run({ ...ctx, db: ctx.db() }), seed);

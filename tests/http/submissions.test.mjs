@@ -1,16 +1,66 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../../backend/app.mjs';
+import { publishAssignment, solution } from '../../backend/store.mjs';
 import { request as httpRequest } from 'node:http';
-import { withLearning, createRevisionClass } from './learning-fixture.mjs';
-import { createHistoryClass, historyDraft, studentPassword, teacherPassword, snapshot } from './history-fixture.mjs';
-import { publishAssignment, solution } from '../backend/store.mjs';
+import { withClasswork } from '../support/site.mjs';
+import { apiClient } from '../support/http.mjs';
 
 async function newClass({request,login,db}) {
   const teacher=await login('teacher'); await request('/students',teacher,'POST',{username:'pupil',name:'小林',password:'Student123!'});
   return {teacher,pupil:await login('pupil','Student123!'),id:publishAssignment(db(),'自动存草稿')};
 }
+
+test('[api-46] 可选题型题量：12/20 草稿重启恢复、比例评分及错误参数', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'classwork-options-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let app, request, login;
+  const start = async () => {
+    app = await createApp({ dbPath: join(dir, 'test.sqlite') });
+    await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+    ({ request, login } = apiClient(`http://127.0.0.1:${app.server.address().port}`));
+  };
+  const stop = async () => { app.server.closeAllConnections(); await new Promise(resolve => app.server.close(resolve)); app.db.close(); };
+  await start();
+  try {
+    const teacher = await login('teacher', 'Teacher123!');
+    await request('/api/students', { method: 'POST', cookie: teacher, data: { username: 'pupil', name: '学生', password: 'Student123!' } });
+    const pupil = await login('pupil', 'Student123!');
+    for (const input of [{ category: 'other' }, { category: ['add-sub-20'] }, { category: null }, { questionCount: 12 }, { questionCount: '20' }, { questionCount: null }]) {
+      assert.equal((await request('/api/assignments', { method: 'POST', cookie: teacher, data: { title: '无效', ...input } })).status, 400);
+    }
+    for (const category of ['add-sub-20', 'mul-div-20', 'mixed-100']) for (const questionCount of [10, 20, 50]) {
+      const published = await request('/api/assignments', { method: 'POST', cookie: teacher, data: { title: '自选练习', category, questionCount } });
+      assert.equal(published.status, 201);
+      assert.equal(published.body.category, category); assert.equal(published.body.questionCount, questionCount);
+      const path = `/api/assignments/${published.body.id}`;
+      const view = (await request(path, { cookie: pupil })).body;
+      assert.equal(view.answers.length, questionCount); assert.equal(view.results, undefined);
+      assert.deepEqual(view.expressions, published.body.expressions);
+      const answers = published.body.questions.map(solution);
+      if (questionCount === 20) {
+        const partial = answers.map((value, i) => i < 12 ? value : null);
+        assert.equal((await request(path + '/draft', { method: 'PUT', cookie: pupil, data: { answers: partial } })).status, 200);
+        await stop(); await start();
+        assert.deepEqual((await request(path, { cookie: pupil })).body.answers, partial);
+        assert.equal((await request(path + '/submit', { method: 'POST', cookie: pupil, data: { answers: partial } })).status, 400);
+      }
+      assert.equal((await request(path + '/draft', { method: 'PUT', cookie: pupil, data: { answers: Array(questionCount === 10 ? 20 : 10).fill(null) } })).status, 400);
+      answers[0] = (answers[0] + 1) % (view.answerMax + 1);
+      const marked = await request(path + '/submit', { method: 'POST', cookie: pupil, data: { answers, score: 100 } });
+      assert.equal(marked.status, 200); assert.equal(marked.body.score, { 10: 90, 20: 95, 50: 98 }[questionCount]);
+      assert.equal(marked.body.results.filter(r => r.correct).length, questionCount - 1);
+      const report = (await request(path + '/report', { cookie: teacher })).body;
+      assert.equal(report.average, marked.body.score); assert.equal(report.submitted, 1);
+    }
+  } finally { await stop(); }
+});
+
 test('[drafts-12] 草稿版本防止旧窗口覆盖，响应丢失可重试，交卷锁定和会话重设后慢请求不再写入',async()=>{
-  await withLearning(async ctx=>{
+  await withClasswork(async ctx=>{
     const {request,db,port}=ctx,{teacher,pupil,id}=await newClass(ctx), path=`/assignments/${id}`, answers=[0,...Array(9).fill(null)];
     const save=(values,revision)=>request(path+'/draft',pupil,'PUT',{answers:values,draftRevision:revision});
     assert.equal((await request(path,pupil)).body.draftRevision,0);
@@ -33,20 +83,8 @@ test('[drafts-12] 草稿版本防止旧窗口覆盖，响应丢失可重试，�
   });
 });
 
-test('[drafts-36] 旧库已有draft_revision保留版本和原草稿，可继续保存并重启；无版本旧草稿默认从零接续',async()=>{
-  for(const seed of [createRevisionClass,createHistoryClass])await withLearning(async({request,login,db,restart})=>{
-    const teacher=await login('teacher',teacherPassword), pupil=await login('pupil4',studentPassword),before=snapshot(db());
-    const original=(await request('/assignments/33',pupil)).body,revision=seed===createRevisionClass?17:0;
-    assert.deepEqual(original.answers,historyDraft);assert.equal(original.draftRevision,revision);assert.deepEqual(snapshot(db()),before);
-    const updated=[0,13,...Array(8).fill(null)];const save=await request('/assignments/33/draft',pupil,'PUT',{answers:updated,draftRevision:revision});assert.equal(save.status,200);assert.equal(save.body.draftRevision,revision+1);
-    await restart();const restored=(await request('/assignments/33',pupil)).body;assert.deepEqual(restored.answers,updated);assert.equal(restored.draftRevision,revision+1);
-    const after=snapshot(db());assert.deepEqual(after.assignments,before.assignments);assert.deepEqual(after.users,before.users);assert.deepEqual(after.submissions.filter(s=>s.assignment_id!==33||s.student_id!==4),before.submissions.filter(s=>s.assignment_id!==33||s.student_id!==4));
-    assert.equal((await request('/assignments/33/report?classId=1',teacher)).body.pending,1);
-  },seed);
-});
-
 test('[drafts-48] 晚到的旧版本草稿不能覆盖另一窗口刚保存的新答案',async()=>{
-  await withLearning(async ctx=>{
+  await withClasswork(async ctx=>{
     const {request,port}=ctx,{pupil,id}=await newClass(ctx),older=[0,...Array(9).fill(null)],newer=[5,...Array(9).fill(null)],input=JSON.stringify({answers:older,draftRevision:0});
     let finish;const slow=new Promise((resolve,reject)=>{
       const req=httpRequest({host:'127.0.0.1',port:port(),path:`/api/assignments/${id}/draft`,method:'PUT',headers:{Cookie:pupil,'Content-Type':'application/json','Content-Length':Buffer.byteLength(input)}},res=>{let data='';res.on('data',c=>data+=c);res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(data)}));});req.on('error',reject);req.write(input.slice(0,-1));finish=()=>req.end(input.slice(-1));
@@ -57,7 +95,7 @@ test('[drafts-48] 晚到的旧版本草稿不能覆盖另一窗口刚保存的�
 });
 
 test('[drafts-59] 确认漏题交卷按总题数评分，原卷、错题本、班级分析识别漏答，截止后仍可存草稿',async()=>{
-  await withLearning(async ctx=>{
+  await withClasswork(async ctx=>{
     const {request,db,now,restart}=ctx,{teacher,pupil,id}=await newClass(ctx),path=`/assignments/${id}`;
     const key=JSON.parse(db().prepare('SELECT questions FROM assignments WHERE id=?').get(id).questions).map(solution),answers=[...key.slice(0,8),null,null];
     const rejected=await request(path+'/submit',pupil,'POST',{answers});assert.equal(rejected.status,400);assert.match(rejected.body.error,/2 题未作答/);

@@ -43,3 +43,19 @@ export function splitRequest(site, { path, method, cookie, json }, cut) {
   req.write(body.subarray(0, position));
   return { received, finish() { req.end(body.subarray(position)); return result; }, abort() { req.destroy(); } };
 }
+
+export function apiClient(base) {
+  async function request(path, { method = 'GET', data, cookie, headers = {} } = {}) {
+    const res = await fetch(base + path, { method, headers: {
+      ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(cookie ? { Cookie: cookie } : {}), ...headers
+    }, body: data !== undefined ? JSON.stringify(data) : undefined });
+    return { status: res.status, body: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
+  }
+  async function login(username, password) {
+    const result = await request('/api/login', { method: 'POST', data: { username, password } });
+    assert.equal(result.status, 200);
+    return result.cookie;
+  }
+  return { request, login };
+}

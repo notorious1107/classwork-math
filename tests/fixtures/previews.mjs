@@ -1,5 +1,6 @@
+import { withClasswork } from '../support/site.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { createHistoryClass, historyAssignments } from './history-fixture.mjs';
+import { createHistoryClass, historyAssignments } from './history.mjs';
 
 export const legacyPreviewSchemas = [
   "teacher_id INTEGER PRIMARY KEY, preview_id TEXT NOT NULL, questions TEXT NOT NULL, published_assignment_id INTEGER",
@@ -16,3 +17,5 @@ export async function legacyPreviewClass(path, schema) {
     const insert = db.prepare(`INSERT INTO assignment_previews VALUES(${values(1).map(() => '?').join(',')})`); insert.run(...values(1)); insert.run(...values(9));
   } finally { db.close(); }
 }
+
+export const withPreview = (run, seed) => withClasswork(run, seed, Date.parse('2026-11-24T11:00:00Z'));

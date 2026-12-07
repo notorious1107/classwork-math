@@ -1,5 +1,5 @@
+import { withClasswork } from '../support/site.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from '../backend/store.mjs';
 
 const q = (a, op, b) => ({ a, op, b });
 export const historyAssignments = [
@@ -64,10 +64,10 @@ export async function createHistoryClass(path) {
       );
     `);
     db.prepare("INSERT INTO users(username,name,password_hash,role) VALUES('teacher','数学老师',?,'teacher')")
-      .run(await hashPassword(teacherPassword));
+      .run('0123456789abcdef0123456789abcdef:e80fc394a837e5a5b6f9e1141fb34a9f73d618e14bf65e9e32a6e9e4b3d913877bf733fba01eff8f0d4179a67571b6ec78027edd4fabc80d68391572757fe7d0');
     const insertUser = db.prepare("INSERT INTO users(id, username, name, password_hash, role) VALUES(?,?,?,?, 'student')");
     for (const id of [2, 3, 4]) {
-      insertUser.run(id, `pupil${id}`, `同学${id}`, await hashPassword(studentPassword));
+      insertUser.run(id, `pupil${id}`, `同学${id}`, '0123456789abcdef0123456789abcdef:b05f7b73318c02690861813f8627c70337380642377e01d1e5fd826161d20f15ecfa82d254bb1cb359172552c3ce5bb92e3abf81c2d57b63a8d8839df8edd364');
     }
     const insertAssignment = db.prepare('INSERT INTO assignments(id,title,questions,created_at,category,difficulty,question_count) VALUES(?,?,?,?,?,?,?)');
     const insertAnswers = db.prepare('INSERT INTO submissions(assignment_id,student_id,answers,saved_at,submitted_at,score) VALUES(?,?,?,?,?,?)');
@@ -84,3 +84,11 @@ export async function createHistoryClass(path) {
     return snapshot(db);
   } finally { db.close(); }
 }
+
+export async function createRevisionClass(path) {
+  await createHistoryClass(path); const db = new DatabaseSync(path);
+  try { db.exec('ALTER TABLE submissions ADD COLUMN draft_revision INTEGER DEFAULT 0'); db.prepare('UPDATE submissions SET draft_revision=17 WHERE assignment_id=33 AND student_id=4').run(); }
+  finally { db.close(); }
+}
+
+export const withRecords = (run, seed) => withClasswork(ctx => run({ ...ctx, db: ctx.db() }), seed);

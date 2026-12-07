@@ -29,7 +29,9 @@ export async function openPage(site, { session = { cookie: '' }, hash = '#/', st
     const send = () => fetch(new URL(path, base), { ...options, headers: {
       ...options.headers, Origin: base, ...(session.cookie ? { Cookie: session.cookie } : {})
     } });
-    const response = session.fetchHook ? await session.fetchHook(path, options, send) : await send();
+    const input = { path: String(path), method: options.method ?? 'GET', headers: options.headers, cookie: session.cookie,
+      ...(options.body === undefined ? {} : { raw: options.body }) };
+    const response = session.fetchHook ? await session.fetchHook(input, send) : await send();
     const cookie = response.headers.get('set-cookie');
     if (cookie) session.cookie = cookie.split(';')[0];
     return response;

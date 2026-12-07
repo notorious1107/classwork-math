@@ -6,8 +6,6 @@ export function createPublishPage(ctx, route) {
   const {state, teacher, cache, api, render, toast, resetPublish} = ctx;
   const {document, location, Date} = ctx.win;
   const {errorAt, formAction, classPicker} = ctx.ui;
-  const {badge} = ctx.time;
-  const confirm = message => ctx.win.confirm(message);
 
   const targetFields = () => `<fieldset class="target-fields"><legend>发布给哪些班级</legend>${teacher.classes.map(c => `<label><input type="checkbox" name="classIds" value="${c.id}" ${c.id === teacher.classId ? 'checked' : ''}>${esc(c.name)}</label>`).join('')}</fieldset>`;
   function publishFormState() {

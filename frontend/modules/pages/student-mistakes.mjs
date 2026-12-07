@@ -3,9 +3,8 @@ import { date } from '../deadline.mjs';
 
 export function createMistakesPage(ctx, route) {
   const {state, api, render, toast, isCurrent} = ctx;
-  const {document, location, history, crypto} = ctx.win;
+  const {document, location, crypto} = ctx.win;
   const {errorAt} = ctx.ui;
-  const {badge} = ctx.time;
   const {mistakeMatch} = route;
 
   const mistakeHref = (a, original = false) => `#/mistakes/${a.assignmentId}/${a.questionNumber}${original ? '/original' : ''}`;

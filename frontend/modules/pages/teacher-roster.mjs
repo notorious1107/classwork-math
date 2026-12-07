@@ -5,7 +5,6 @@ export function createRosterPage(ctx, route) {
   const {document, FileReader} = ctx.win;
   const {formAction, classOptions, classPicker} = ctx.ui;
   const {historyHref} = ctx.navigation;
-  const {badge} = ctx.time;
 
   function studentsView() {
     const currentClass = teacher.classes.find(c => c.id === teacher.classId);

@@ -149,7 +149,7 @@ test('[ui-navigation-race] 后返回的旧班级名单不覆盖新班', async ()
     const teacher = await page();
     await login(teacher, 'teacher', 'Teacher123!');
     const held = Promise.withResolvers(), release = Promise.withResolvers();
-    teacher.session.fetchHook = async (path, options, send) => {
+    teacher.session.fetchHook = async ({path}, send) => {
       const response = await send();
       if (path.endsWith('/students?classId=1')) { held.resolve(); await release.promise; }
       return response;

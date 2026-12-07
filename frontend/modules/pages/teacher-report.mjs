@@ -3,7 +3,7 @@ import { assignmentSummary } from '../paper-summary.mjs';
 import { date, dueTime, deadline, createOverview } from '../deadline.mjs';
 
 export function createReportPage(ctx, route) {
-  const {state, teacher, session, api, apiResponse, toast} = ctx;
+  const {state, teacher, api, apiResponse, toast} = ctx;
   const {document, Date, URL} = ctx.win;
   const {classPicker} = ctx.ui;
   const {routeParams, reviewHref, calendarHref} = ctx.navigation;

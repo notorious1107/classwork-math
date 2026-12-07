@@ -26,6 +26,7 @@ test('[runner-discovery] 递归执行并报告漏跑、跳过、重复、失败�
     register([entry]);
     source("test('[probe] nested', () => {});");
     run('run-tests', ['node']);
+    run('run-tests', ['unit', file]);
     run('run-tests', ['node', '--file', 'missing'], /missing/);
     register([entry, { ...entry, id: 'missing', file: 'tests/lost.test.mjs' }]);
     run('run-tests', ['node'], /lost\.test/);
@@ -38,6 +39,18 @@ test('[runner-discovery] 递归执行并报告漏跑、跳过、重复、失败�
     run('run-tests', ['node'], /failed probe/);
     writeFileSync(join(root, 'backend/deep/bad.mjs'), 'const = ;');
     run('check', [], /bad\.mjs/);
+    writeFileSync(join(root, 'backend/deep/bad.mjs'), 'export const ok = true;');
+    for (const dir of ['backend/controllers','backend/dao','frontend/modules/pages']) mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, 'backend/dao/probe.mjs'), 'export const value = 1;');
+    const controller = join(root, 'backend/controllers/probe.mjs');
+    writeFileSync(controller, "import { value } from '../dao/probe.mjs';");
+    run('check', [], /controllers\/probe.*依赖方向错误.*dao\/probe/);
+    writeFileSync(controller, "export const read = db => db.prepare('SELECT 1');");
+    run('check', [], /跨层 SQL/);
+    writeFileSync(controller, 'export const value = 1;');
+    writeFileSync(join(root, 'frontend/modules/pages/a.mjs'), "import './b.mjs';");
+    writeFileSync(join(root, 'frontend/modules/pages/b.mjs'), 'export const value = 1;');
+    run('check', [], /pages\/a.*依赖方向错误.*pages\/b/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -7,7 +7,6 @@ export function createCalendarPage(ctx, route) {
   const {document, location, history, Date, URLSearchParams} = ctx.win;
   const {classPicker} = ctx.ui;
   const {calendarHref} = ctx.navigation;
-  const {badge} = ctx.time;
   const {params} = route;
 
   function adjacentMonth(month, offset) {

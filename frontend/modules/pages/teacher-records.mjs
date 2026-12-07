@@ -8,7 +8,6 @@ export function createRecordsPage(ctx, route) {
   const {location, history, FormData, URLSearchParams} = ctx.win;
   const {errorAt, classPicker} = ctx.ui;
   const {routeParams, historyHref, reviewHref, reportHref, analyticsHref} = ctx.navigation;
-  const {badge} = ctx.time;
   const {reviewMatch, historyMatch, params} = route;
 
   const recordBadge = a => a.submittedAt ? '<span class="badge done">已交 · 已评分</span>' : `<span class="badge draft">未交、未评分${a.savedAt ? ' · 草稿' : ''}</span>`;

@@ -6,7 +6,6 @@ export function createAnalyticsPage(ctx, route) {
   const {document, location, history, FormData, URL, URLSearchParams} = ctx.win;
   const {errorAt, classPicker} = ctx.ui;
   const {reviewHref, reportHref, analyticsHref} = ctx.navigation;
-  const {badge} = ctx.time;
   const {params} = route;
 
   const analyticsCounts = q => `<dl class="analytics-counts"><div><dt>答对</dt><dd>${q.correctCount} 人</dd></div><div><dt>答错</dt><dd>${q.wrongCount} 人</dd></div><div><dt>漏答</dt><dd>${q.missingCount} 人</dd></div><div><dt>未交</dt><dd>${q.unsubmittedCount} 人</dd></div></dl>`;

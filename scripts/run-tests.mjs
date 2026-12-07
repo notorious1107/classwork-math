@@ -10,8 +10,10 @@ const root = process.cwd();
 const scripts = fileURLToPath(new URL('.', import.meta.url));
 const catalog = JSON.parse(readFileSync(resolve(root, 'tests/scenarios.json'), 'utf8'));
 const [mode = 'node', ...args] = process.argv.slice(2);
-const file = args[0] === '--file' && args[1]?.replaceAll('\\', '/');
-if (args.length && (!file || args.length !== 2)) throw new Error('用法：<层名> [--file tests/…]');
+const value = args.length === 1 && !args[0].startsWith('-') ? args[0]
+  : args.length === 2 && args[0] === '--file' ? args[1] : undefined;
+if (args.length && !value) throw new Error('用法：<层名> [--file tests/…]');
+const file = value?.replaceAll('\\', '/');
 
 function node(args, env = {}) {
   const child = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });

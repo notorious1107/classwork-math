@@ -236,7 +236,7 @@ test('[ui-dispose-flight] 双窗口独立，旧作答页卸载后迟到回包不
     pupil.click('a[href="#/assignment/33"]');
     await waitFor(() => pupil.d.querySelector('#answer-form'), '打开历史作答');
     const held = Promise.withResolvers(), release = Promise.withResolvers();
-    pupil.session.fetchHook = async (path, options, send) => {
+    pupil.session.fetchHook = async ({path}, send) => {
       const response = await send();
       if (path.endsWith('/draft')) { held.resolve(); await release.promise; }
       return response;
@@ -256,7 +256,7 @@ test('[ui-dispose-flight] 双窗口独立，旧作答页卸载后迟到回包不
       assert.doesNotMatch(pupil.d.querySelector('#notice').textContent, /草稿已保存/);
       assert.ok(teacher.d.querySelector('#publish-form'));
       let requests = 0;
-      pupil.session.fetchHook = (path, options, send) => { if (path.endsWith('/assignments/33')) requests++; return send(); };
+      pupil.session.fetchHook = ({path}, send) => { if (path.endsWith('/assignments/33')) requests++; return send(); };
       pupil.click('a[href="#/assignment/33"]');
       await waitFor(() => pupil.d.querySelector('#answer-form'), '新挂载读取已保存答案');
       assert.equal(pupil.d.querySelector('#answer-0').value, '0');

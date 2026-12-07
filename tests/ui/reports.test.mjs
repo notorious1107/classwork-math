@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { publishAssignment, solution } from '../../backend/store.mjs';
 import { seedAnalytics } from '../fixtures/analytics.mjs';
 import { historyAssignments } from '../fixtures/history.mjs';

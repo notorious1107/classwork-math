@@ -1520,6 +1520,13 @@
       "file": "tests/ui/roster.test.mjs",
       "expectation": "后返回的旧班级名单不覆盖新班",
       "origin": null
+    },
+    {
+      "id": "http-precedence",
+      "layer": "http",
+      "file": "tests/http/transport.test.mjs",
+      "expectation": "同一路径遇到角色、资源与请求体错误时保留原响应顺序",
+      "origin": null
     }
   ],
   "operations": [
@@ -1530,7 +1537,8 @@
         "transport"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "transport"
       ]
     },
     {
@@ -1540,7 +1548,8 @@
         "api-227"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-227"
       ]
     },
     {
@@ -1550,7 +1559,8 @@
         "api-227"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "transport"
       ]
     },
     {
@@ -1570,7 +1580,8 @@
         "passwords-6"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "passwords-6"
       ]
     },
     {
@@ -1580,17 +1591,19 @@
         "passwords-27"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "passwords-27"
       ]
     },
     {
       "method": "GET",
       "pathTemplate": "/classes",
       "successCaseIds": [
-        "phase3-206"
+        "transport"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-206"
       ]
     },
     {
@@ -1600,7 +1613,8 @@
         "phase3-206"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-206"
       ]
     },
     {
@@ -1610,7 +1624,10 @@
         "transport"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "transport",
+        "phase3-206",
+        "http-precedence"
       ]
     },
     {
@@ -1620,7 +1637,8 @@
         "roster-60"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-235"
       ]
     },
     {
@@ -1630,7 +1648,8 @@
         "api-235"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-235"
       ]
     },
     {
@@ -1640,7 +1659,8 @@
         "phase3-40"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-206"
       ]
     },
     {
@@ -1650,7 +1670,8 @@
         "roster-60"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "roster-85"
       ]
     },
     {
@@ -1660,7 +1681,8 @@
         "transport"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "http-precedence"
       ]
     },
     {
@@ -1670,7 +1692,8 @@
         "previews-60"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "previews-60"
       ]
     },
     {
@@ -1680,7 +1703,8 @@
         "previews-60"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "previews-60"
       ]
     },
     {
@@ -1690,7 +1714,9 @@
         "ordinary-rollback"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "previews-60",
+        "ordinary-rollback"
       ]
     },
     {
@@ -1700,17 +1726,20 @@
         "api-249"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-206",
+        "api-249"
       ]
     },
     {
       "method": "GET",
       "pathTemplate": "/assignments",
       "successCaseIds": [
-        "api-249"
+        "phase3-206"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-227"
       ]
     },
     {
@@ -1720,7 +1749,8 @@
         "api-249"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-249"
       ]
     },
     {
@@ -1730,7 +1760,9 @@
         "phase3-108"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-108",
+        "phase3-206"
       ]
     },
     {
@@ -1740,7 +1772,9 @@
         "drafts-12"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "drafts-12",
+        "phase3-206"
       ]
     },
     {
@@ -1750,7 +1784,11 @@
         "drafts-12"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-262",
+        "phase3-206",
+        "drafts-12",
+        "http-precedence"
       ]
     },
     {
@@ -1760,7 +1798,10 @@
         "api-274"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "api-249",
+        "phase3-206",
+        "http-precedence"
       ]
     },
     {
@@ -1770,7 +1811,9 @@
         "grade-export-8"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "grade-export-8",
+        "http-precedence"
       ]
     },
     {
@@ -1780,7 +1823,8 @@
         "records-27"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "records-27"
       ]
     },
     {
@@ -1790,7 +1834,8 @@
         "records-72"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "records-72"
       ]
     },
     {
@@ -1800,7 +1845,8 @@
         "phase3-40"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "phase3-40"
       ]
     },
     {
@@ -1810,7 +1856,8 @@
         "calendar-9"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "calendar-9"
       ]
     },
     {
@@ -1820,7 +1867,9 @@
         "analytics-100"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "analytics-132",
+        "analytics-100"
       ]
     },
     {
@@ -1830,7 +1879,8 @@
         "corrections-146"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-146"
       ]
     },
     {
@@ -1840,7 +1890,8 @@
         "corrections-146"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-146"
       ]
     },
     {
@@ -1850,7 +1901,8 @@
         "corrections-146"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-146"
       ]
     },
     {
@@ -1860,7 +1912,8 @@
         "corrections-146"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-146"
       ]
     },
     {
@@ -1870,7 +1923,8 @@
         "corrections-146"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-146"
       ]
     },
     {
@@ -1880,7 +1934,8 @@
         "corrections-85"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-85"
       ]
     },
     {
@@ -1890,7 +1945,8 @@
         "corrections-85"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-85"
       ]
     },
     {
@@ -1900,7 +1956,8 @@
         "corrections-85"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "corrections-85"
       ]
     },
     {
@@ -1910,7 +1967,8 @@
         "analytics-49"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "analytics-49"
       ]
     },
     {
@@ -1920,7 +1978,9 @@
         "remedial-rollback"
       ],
       "rejectionCaseIds": [
-        "operation-denials"
+        "operation-denials",
+        "analytics-49",
+        "remedial-rollback"
       ]
     }
   ]

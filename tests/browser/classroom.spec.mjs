@@ -31,6 +31,7 @@ test('[browser-classroom] 教师预览发布，学生交卷后按班回看', asy
       await expect(page.locator('.report-stats')).toBeVisible();
       await expect(page.locator('tbody')).toContainText('已批改');
       expect(scripts.some(([path]) => path==='/app.mjs')).toBe(true);
+      expect(scripts.map(([path])=>path)).toContain('/modules/mount-app.mjs');
       for (const [,status,mime] of scripts) { expect(status).toBe(200); expect(mime).toContain('javascript'); }
       expect(errors).toEqual([]);
     } finally { await context.close(); }

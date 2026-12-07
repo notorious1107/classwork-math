@@ -49,7 +49,7 @@ test('[ui-217] 北京时间发布、页面到点保留答案、逾期存草稿�
     assert.equal(late.d.querySelector('[data-submit]').disabled, true);
     late.session.failPath = ''; late.click('[data-action="save"]');
     await waitFor(() => late.d.querySelector('#save-state').textContent.includes('草稿保存于'), '逾期保存草稿');
-    const session = late.session; late.w.close();
+    const session = late.session; late.close();
     const resumed = await page(session, `#/assignment/${id}`);
     assert.equal(resumed.d.querySelector('#answer-11').value, String(solution(questions[11])));
     assert.equal(resumed.d.querySelector('[data-submit]').disabled, true);
@@ -57,7 +57,7 @@ test('[ui-217] 北京时间发布、页面到点保留答案、逾期存草稿�
     teacher.click('[data-action="refresh"]');
     await waitFor(() => teacher.d.querySelector('.badge.overdue'), '教师刷新逾期状态');
     assert.deepEqual([...teacher.d.querySelectorAll('.report-stats strong')].map(n => n.firstChild.textContent), ['1', '2', '100']);
-    const earlySession = early.session; early.w.close();
+    const earlySession = early.session; early.close();
     const graded = await page(earlySession, `#/assignment/${id}`);
     assert.equal(graded.d.querySelector('.score-stamp strong').textContent, '100');
     assert.equal(graded.d.querySelectorAll('.correct').length, 20);
@@ -185,7 +185,7 @@ test('[ui-1459] 个人限时页面：开始后倒计时、刷新续计、到时�
     assert.ok(pupil.d.querySelector('#countdown').textContent.includes('20 分 00 秒'));
     pupil.fill('answer-0', 7); pupil.click('[data-action="save"]');
     await waitFor(() => pupil.d.querySelector('#save-state').textContent.includes('草稿保存于'), '保存限时草稿');
-    const session = pupil.session, hash = pupil.w.location.hash; pupil.w.close();
+    const session = pupil.session, hash = pupil.w.location.hash; pupil.close();
     current += 5 * 60_000; pupil = await page(session, hash);
     assert.ok(pupil.d.querySelector('#countdown').textContent.includes('15 分 00 秒'));
     assert.equal(pupil.d.querySelector('#answer-0').value, '7');
@@ -237,7 +237,7 @@ test('[ui-1487] INC-001 师生页面显示历史算式、续做混合草稿并�
     pupil.fill('answer-0', 27); assert.equal(pupil.d.querySelector('#answer-form').checkValidity(), true);
     pupil.click('[data-action="save"]');
     await waitFor(() => pupil.d.querySelector('#save-state').textContent.includes('草稿保存于'), '保存 27');
-    pupil.w.close();
+    pupil.close();
     const resumed = await page(pupil.session, '#/assignment/33');
     assert.equal(resumed.d.querySelector('#answer-0').value, '27');
     assert.equal(resumed.d.querySelector('#answer-1').value, '13');

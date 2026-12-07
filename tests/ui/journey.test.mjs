@@ -59,7 +59,7 @@ test('[ui-81] 页面表单经独立前端代理完成师生全流程（DOM 环�
       student.session.failPath = ''; student.click('[data-action="save"]');
       await waitFor(() => student.d.querySelector('#save-state').textContent.includes('草稿保存于'), '保存草稿');
       const session = student.session;
-      student.w.close(); student = await page(session, `#/assignment/${id}`);
+      student.close(); student = await page(session, `#/assignment/${id}`);
       assert.equal(student.d.querySelector('#answer-0').value, '4');
       assert.equal(student.d.querySelector('#answer-1').value, '');
       other = await page(); await login(other, 'ui02', 'Student123!'); other.click('.student-card');

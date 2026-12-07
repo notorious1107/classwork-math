@@ -44,7 +44,7 @@ test('[ui-376] 学生错题本跨作业归集，独立订正先隐答案、逐�
     await waitFor(() => card().querySelector('.attempts-table'), '查看订正历史');
     assert.equal(card().querySelectorAll('tbody tr').length, 3); assert.equal(card().querySelectorAll('.attempt-right').length, 1);
     assert.ok(pupil.d.querySelector(`[data-mistake="${ids.second}:1"]`).textContent.includes('已订正 0 次'));
-    const refreshed = await page(pupil.session, '#/mistakes'); assert.ok(refreshed.d.querySelector(`[data-mistake="${ids.shared}:1"]`).textContent.includes('已订正 3 次')); refreshed.w.close();
+    const refreshed = await page(pupil.session, '#/mistakes'); assert.ok(refreshed.d.querySelector(`[data-mistake="${ids.shared}:1"]`).textContent.includes('已订正 3 次')); refreshed.close();
     assert.deepEqual(app.db.prepare('SELECT * FROM submissions ORDER BY assignment_id,student_id').all(), before);
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });
@@ -97,7 +97,7 @@ test('[ui-418] 学生订正 18 − 5 后直接换一道不退位减法，新题�
     assert.equal(pupil.d.querySelector('[name="correctionAnswer"]').value, '');
     assert.equal(pupil.d.querySelector('.correction-result,.correction-explanation,.attempts-table'), null);
     const refreshed = await page(pupil.session, pupil.w.location.hash);
-    assert.equal(refreshed.d.querySelector('.correction-expression').textContent, expression); refreshed.w.close();
+    assert.equal(refreshed.d.querySelector('.correction-expression').textContent, expression); refreshed.close();
     pupil.fill('correctionAnswer', 13); pupil.submit('correction-form');
     await waitFor(() => !dropAnswer && pupil.d.querySelector('#correction-error').textContent.includes('连接失败'), '新题答卷重试');
     assert.equal(pupil.d.querySelector('[name="correctionAnswer"]').value, '13');
@@ -149,7 +149,7 @@ test('[ui-490] 订正断网保留输入、响应丢失重试不重复计次，�
     assert.equal(fresh.d.querySelector('.mistake-card').dataset.mistake, `${ids.shared}:2`);
     fresh.w.location.hash = path; await waitFor(() => fresh.d.querySelector('.empty p')?.textContent.includes('错题不存在'), '拦截其他学生的错题');
     assert.equal(fresh.d.querySelector('#correction-form,.correction-result'), null);
-    for (const username of ['perfect', 'draft']) { const empty = await page(); await login(empty, username, 'Teacher123!'); empty.click('nav a[href="#/mistakes"]'); await waitFor(() => empty.d.querySelector('.empty h2')?.textContent === '暂时没有错题', '没有已交错题'); empty.w.close(); }
+    for (const username of ['perfect', 'draft']) { const empty = await page(); await login(empty, username, 'Teacher123!'); empty.click('nav a[href="#/mistakes"]'); await waitFor(() => empty.d.querySelector('.empty h2')?.textContent === '暂时没有错题', '没有已交错题'); empty.close(); }
     const teacher = await page(); await login(teacher, 'teacher', 'Teacher123!'); assert.equal(teacher.d.querySelector('nav a[href="#/mistakes"]'), null);
   }, undefined, { clock: () => Date.parse('2026-11-24T08:00:00Z') });
 });

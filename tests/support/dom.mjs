@@ -1,10 +1,10 @@
+import { mountApp } from '../../frontend/modules/mount-app.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { withSite } from './site.mjs';
 
 const html = await readFile(new URL('../../frontend/index.html', import.meta.url), 'utf8');
-const source = await readFile(new URL('../../frontend/app.mjs', import.meta.url), 'utf8');
 export const waitFor = async (predicate, label) => {
   const deadline = Date.now() + 4000;
   while (!predicate()) {
@@ -33,8 +33,9 @@ export async function openPage(site, { session = { cookie: '' }, hash = '#/', st
       if (cookie) session.cookie = cookie.split(';')[0];
       return response;
     };
-    await w.eval(`(async () => { ${source}\n })()`);
-    return { w, d: w.document, window: w, document: w.document, session, close: () => w.close(),
+    const app = mountApp(w);
+    await app.ready;
+    return { w, d: w.document, window: w, document: w.document, session, close: () => { app.dispose(); w.close(); },
       fill(name, value) { const input = w.document.querySelector(`[name="${name}"]`); assert.ok(input, name); input.value = String(value); input.dispatchEvent(new w.Event('input', { bubbles: true })); },
       submit(id) { w.document.getElementById(id).dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); },
       async publish() {

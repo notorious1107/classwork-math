@@ -27,7 +27,7 @@ test('[ui-178] 发布自选题型和题量，20 题续做草稿后答对 19 题�
         assert.equal(student.d.querySelector('#progress-label').textContent, '已作答 12 / 20 题');
         student.click('[data-action="save"]');
         await waitFor(() => student.d.querySelector('#save-state').textContent.includes('草稿保存于'), '保存 12 题');
-        const session = student.session; student.w.close();
+        const session = student.session; student.close();
         const resumed = await page(session, `#/assignment/${id}`);
         assert.equal(resumed.d.querySelectorAll('.equation input').length, 20);
         assert.equal(resumed.d.querySelector('#answer-11').value, String(solution(questions[11])));
@@ -116,7 +116,7 @@ test('[ui-323] 刷新恢复未发布预览，确认断网和回包丢失可重�
     refreshed.click('[data-action="confirm-preview"]'); await waitFor(() => refreshed.d.querySelector('#preview-error')?.textContent.includes('预览已更新'), '旧窗口拒绝发布');
     assert.equal(refreshed.d.querySelector('[data-action="confirm-preview"]').disabled, true);
     assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM assignments').get().n, 1);
-    teacher.w.close(); otherWindow.w.close();
+    teacher.close(); otherWindow.close();
   });
 });
 

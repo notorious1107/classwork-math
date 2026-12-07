@@ -135,7 +135,7 @@ test('[ui-623] 教师从成绩姓名查看原卷和未评分草稿，刷新、�
     assert.equal(teacher.d.querySelector('#answer-form'), null); assert.equal(teacher.d.querySelector('[data-action="save"]'), null);
     assert.equal(teacher.d.querySelector('.back-link').getAttribute('href'), report);
     const refreshed = await page(teacher.session, teacher.w.location.hash);
-    assert.equal(refreshed.d.querySelector('.review-total strong').textContent, '80'); refreshed.w.close();
+    assert.equal(refreshed.d.querySelector('.review-total strong').textContent, '80'); refreshed.close();
     teacher.click('.back-link'); await waitFor(() => teacher.d.querySelector('.report-stats'), '回成绩表');
     teacher.click(`.student-review-link[href*="student/${ids.pendingStudent}?"]`);
     await waitFor(() => teacher.d.querySelector('.review-status.ungraded'), '已保存草稿');
@@ -174,7 +174,7 @@ test('[ui-663] 个人练习记录按日期知识点查询、原卷返回保留�
     assert.equal(teacher.d.querySelector('.back-link').getAttribute('href'), filteredHash);
     const refreshed = await page(teacher.session, teacher.w.location.hash);
     refreshed.click('.back-link'); await waitFor(() => refreshed.d.querySelector('#history-filter-form'), '刷新原卷后返回筛选');
-    assert.equal(refreshed.d.querySelector('[name="from"]').value, '2026-11-24'); assert.equal(refreshed.d.querySelector('[name="topic"]').value, 'mul-div-20'); refreshed.w.close();
+    assert.equal(refreshed.d.querySelector('[name="from"]').value, '2026-11-24'); assert.equal(refreshed.d.querySelector('[name="topic"]').value, 'mul-div-20'); refreshed.close();
     teacher.click('.back-link'); await waitFor(() => teacher.d.querySelector('#history-filter-form'), '回记录');
     teacher.fill('from', '2026-11-16'); teacher.fill('to', '2026-11-22'); teacher.fill('topic', 'precedence'); teacher.submit('history-filter-form');
     await waitFor(() => teacher.d.querySelector(`[data-history-assignment="${ids.mixed}"]`), '上周知识点筛选');
@@ -257,7 +257,7 @@ test('[ui-782] 教师月历翻月、日期归类、分班统计与成绩往返�
     const refreshed = await page(session, hash);
     assert.equal(refreshed.d.querySelector('[name="currentClass"]').value, '2');
     assert.equal(refreshed.d.querySelector(`[data-calendar-assignment="${ids.shared}"] .card-stats div:last-child strong`).textContent, '100');
-    refreshed.w.close();
+    refreshed.close();
     teacher.click('[aria-label="下个月"]');
     await waitFor(() => teacher.d.querySelector('.month-calendar')?.getAttribute('aria-label') === '2026-12 练习月历', '翻到十二月');
     assert.equal(teacher.d.querySelectorAll('.calendar-day').length, 31); assert.ok(card(ids.december));
@@ -333,7 +333,7 @@ test('[ui-873] 教师班级学情的加权均分、常错题、逐人原答案�
     assert.equal(row(ids.blank).children[2].textContent,'未保存答案');assert.equal(row(ids.zhou),null);
     teacher.click('[name="analyticsAll"]');assert.equal(teacher.d.querySelectorAll('.analytics-question').length,20);
     const detailHash=teacher.w.location.hash;
-    teacher.w.close();teacher=await page(teacher.session,detailHash);
+    teacher.close();teacher=await page(teacher.session,detailHash);
     assert.equal(teacher.d.querySelectorAll('.analytics-question').length,20);assert.ok(teacher.d.querySelector('[name="analyticsAll"]').checked);
     teacher.click(`[data-analytics-student="${ids.lin}"] .student-name`); await waitFor(()=>teacher.d.querySelector('.review-summary'),'学情到原卷');
     assert.equal(teacher.d.querySelector('.review-total strong').textContent,'80');assert.equal(teacher.d.querySelector('.back-link').textContent,'← 返回班级学情');

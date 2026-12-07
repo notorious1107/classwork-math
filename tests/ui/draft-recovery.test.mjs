@@ -17,7 +17,7 @@ test('[ui-952] 停笔自动保存零答案，保存中继续输入不丢失，�
     const input=pupil.d.querySelector('#answer-3');pupil.fill('answer-3',9);input.focus();release();
     await waitFor(()=>pupil.d.querySelector('#save-state').textContent.startsWith('已保存')&&app.db.prepare('SELECT draft_revision FROM submissions WHERE assignment_id=33 AND student_id=4').get().draft_revision===19,'后续输入再次自动保存');
     assert.equal(pupil.d.activeElement,input);assert.equal(input.value,'9');assert.equal(pupil.d.querySelector('#answer-2').value,'0');
-    const session=pupil.session;pupil.w.close();pupil=await page(session,'#/assignment/33');assert.equal(pupil.d.querySelector('#answer-2').value,'0');assert.equal(pupil.d.querySelector('#answer-3').value,'9');
+    const session=pupil.session;pupil.close();pupil=await page(session,'#/assignment/33');assert.equal(pupil.d.querySelector('#answer-2').value,'0');assert.equal(pupil.d.querySelector('#answer-3').value,'9');
     const teacher=await page();await login(teacher,'teacher',teacherPassword);teacher.w.location.hash='#/assignment/33?classId=1';await waitFor(()=>teacher.d.querySelector('.report-stats'),'草稿仍未交');assert.ok(teacher.d.querySelector('.report-stats').textContent.includes('未交'));
   },createRevisionClass);
 });
@@ -113,7 +113,7 @@ test('[ui-1044] 自动保存遇到登录过期，重开浏览器后只有原账�
     await waitFor(() => pupil.d.querySelector('#login-form'), '自动保存要求重新登录');
     assert.equal(pupil.d.querySelector('#answer-form'), null);
     const storage = { ...pupil.w.localStorage };
-    pupil.w.close();
+    pupil.close();
     pupil = await page({ cookie: '' }, route, storage);
     await login(pupil, 'nan', 'Teacher123!');
     assert.ok(pupil.d.querySelector('.student-card'));

@@ -7,6 +7,8 @@ export function createWebServer({ apiPort = 3001 } = {}) {
     '/app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'],
     '/style.css': ['style.css', 'text/css; charset=utf-8'],
     '/student-roster-template.xlsx': ['student-roster-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] };
+  const modules = ['api-client', 'mount-app'];
+  for (const name of modules) assets['/modules/'+name+'.mjs'] = ['modules/'+name+'.mjs','text/javascript; charset=utf-8'];
   return createServer(async (req, res) => {
     if (req.url.startsWith('/api/')) {
       const upstream = request({ hostname: '127.0.0.1', port: apiPort, path: req.url,

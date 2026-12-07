@@ -16,3 +16,38 @@ export function createDeadlines(win) {
   }
   return {assignmentNow,closed,badge};
 }
+
+export function createOverview({win,state,teacher,api,time}, draw) {
+  const {document} = win;
+  let nextExpiry = Infinity;
+  function updateOverviewPanel(panel) {
+    const focusedLink = panel.contains(document.activeElement) && document.activeElement.closest('a')?.getAttribute('href');
+    panel.innerHTML = draw();
+    if (focusedLink) [...panel.querySelectorAll('a')].find(link => link.getAttribute('href') === focusedLink)?.focus({ preventScroll: true });
+  }
+  function tick() {
+    const panel = document.querySelector('#student-home, #report-progress');
+    if (panel && time.assignmentNow(state.assignment ?? state.assignments?.[0] ?? {}) >= nextExpiry) updateOverviewPanel(panel);
+  }
+  async function refreshTimedOverview() {
+    const panel = document.querySelector('#student-home, #report-progress');
+    if (!panel || document.visibilityState === 'hidden' || panel.dataset.refreshing) return;
+    const report = state.assignment, rows = report ? report.students : state.assignments;
+    if (!rows.some(row => (report ?? row).timeLimitMinutes && !row.submittedAt && !row.isClosed)) return;
+    panel.dataset.refreshing = 'true';
+    try {
+      const latest = await api(report ? `/assignments/${report.id}/report?classId=${teacher.classId}` : '/assignments');
+      if (!panel.isConnected) return;
+      const next = report ? latest.students : latest;
+      const changed = rows.length !== next.length || next.some((row, i) =>
+        ['id', 'startedAt', 'submittedAt', 'savedAt', 'isClosed', 'name'].some(key => row[key] !== rows[i][key]));
+      if (report) state.assignment = latest;
+      else state.assignments = latest;
+      if (changed) updateOverviewPanel(panel);
+      else tick();
+    } catch {
+      // Continue from the last known deadlines until the next successful refresh.
+    } finally { delete panel.dataset.refreshing; }
+  }
+  return {tick,refresh:refreshTimedOverview,setExpiry(value) { nextExpiry = value; }};
+}

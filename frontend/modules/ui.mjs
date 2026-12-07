@@ -12,7 +12,7 @@ export function createNotices(win,node) {
   return {show,dispose:()=>win.clearTimeout(timer)};
 }
 
-export function createUi(win,state,navigation,toast) {
+export function createUi(win,{state,teacher,session},navigation,toast,isCurrent) {
   const {document,location,FormData} = win;
   const {routePath,routeParams} = navigation;
   function header() {
@@ -22,12 +22,13 @@ export function createUi(win,state,navigation,toast) {
     const inMistakes = routePath().startsWith('#/mistakes');
     const inPassword = routePath() === '#/password';
     return `<header class="header"><a href="#/" class="brand"><span class="brand-mark">＋</span><span>小小算术<small>班级作业本</small></span></a>
-      ${state.user ? `<nav aria-label="主导航"><a href="#/" ${!inStudents && !inCalendar && !inMistakes && !inAnalytics && !inPassword ? 'aria-current="page"' : ''}>${state.user.role === 'teacher' ? '作业与成绩' : '我的作业'}</a>${state.user.role === 'teacher' ? `<a href="#/calendar" ${inCalendar ? 'aria-current="page"' : ''}>练习月历</a><a href="#/analytics" ${inAnalytics ? 'aria-current="page"' : ''}>班级学情</a><a href="#/students" ${inStudents ? 'aria-current="page"' : ''}>学生名单</a>` : `<a href="#/mistakes" ${inMistakes ? 'aria-current="page"' : ''}>我的错题本</a><a href="#/password" ${inPassword ? 'aria-current="page"' : ''}>修改密码</a>`}</nav>
-      <div class="user"><span>${esc(state.user.name)}<small>${state.user.role === 'teacher' ? '教师' : '学生'} · ${esc(state.user.username)}</small></span><button class="text-button" data-action="logout">退出</button></div>` : '<span class="header-note">每天练一练，一点点进步。</span>'}</header>`;
+      ${session.user ? `<nav aria-label="主导航"><a href="#/" ${!inStudents && !inCalendar && !inMistakes && !inAnalytics && !inPassword ? 'aria-current="page"' : ''}>${session.user.role === 'teacher' ? '作业与成绩' : '我的作业'}</a>${session.user.role === 'teacher' ? `<a href="#/calendar" ${inCalendar ? 'aria-current="page"' : ''}>练习月历</a><a href="#/analytics" ${inAnalytics ? 'aria-current="page"' : ''}>班级学情</a><a href="#/students" ${inStudents ? 'aria-current="page"' : ''}>学生名单</a>` : `<a href="#/mistakes" ${inMistakes ? 'aria-current="page"' : ''}>我的错题本</a><a href="#/password" ${inPassword ? 'aria-current="page"' : ''}>修改密码</a>`}</nav>
+      <div class="user"><span>${esc(session.user.name)}<small>${session.user.role === 'teacher' ? '教师' : '学生'} · ${esc(session.user.username)}</small></span><button class="text-button" data-action="logout">退出</button></div>` : '<span class="header-note">每天练一练，一点点进步。</span>'}</header>`;
   }
-  const classOptions = (selected = state.classId, classes = state.classes) => classes.map(c => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-  const classPicker = (classes = state.classes) => `<label class="class-picker">当前班级<select name="currentClass">${classOptions(state.classId, classes)}</select></label>`;
+  const classOptions = (selected = teacher.classId, classes = teacher.classes) => classes.map(c => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const classPicker = (classes = teacher.classes) => `<label class="class-picker">当前班级<select name="currentClass">${classOptions(teacher.classId, classes)}</select></label>`;
   function errorAt(id, message) {
+    if (!isCurrent()) return;
     const el = document.getElementById(id); if (el) el.textContent = message; else toast(message, true);
   }
   async function formAction(form, errorId, action) {

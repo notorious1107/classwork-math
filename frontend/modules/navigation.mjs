@@ -25,30 +25,30 @@ export function href({path,params}) {
 
 export const recordFilters = params => Object.fromEntries(['from', 'to', 'topic'].map(key => [key, params.get(key) || '']));
 
-export function createNavigation(win,state) {
+export function createNavigation(win,{state,teacher}) {
   const routePath = () => win.location.hash.split('?')[0];
   const routeParams = () => new URLSearchParams(win.location.hash.split('?')[1] ?? '');
-  function historyHref(studentId, filters = {}, classId = state.classId) {
+  function historyHref(studentId, filters = {}, classId = teacher.classId) {
     const params = new URLSearchParams({ classId: String(classId) });
     for (const key of ['from', 'to', 'topic']) if (filters[key]) params.set(key, filters[key]);
     return `#/students${studentId ? `/${studentId}` : ''}/history?${params}`;
   }
   function reviewHref(assignmentId, studentId, context = {}) {
-    return `#/assignment/${assignmentId}/student/${studentId}?${new URLSearchParams({ classId: String(state.classId), ...context })}`;
+    return `#/assignment/${assignmentId}/student/${studentId}?${new URLSearchParams({ classId: String(teacher.classId), ...context })}`;
   }
-  function reportHref(assignmentId, classId = state.classId) {
+  function reportHref(assignmentId, classId = teacher.classId) {
     const params = new URLSearchParams({ classId: String(classId) });
     if (routeParams().has('calendar')) params.set('calendar', routeParams().get('calendar'));
-    return `#/assignment/${assignmentId}?${params}`;
+    return href({path:`#/assignment/${assignmentId}`,params});
   }
-  function analyticsHref({ filters = {}, classId = state.classId, selection = null, all = state.analyticsAll } = {}) {
+  function analyticsHref({ filters = {}, classId = teacher.classId, selection = null, all = state.analyticsAll } = {}) {
     const params = new URLSearchParams({ classId: String(classId) });
     for (const key of ['from', 'to']) if (Object.hasOwn(filters, key)) params.set(key, filters[key]);
     if (selection) { params.set('assignmentId', selection.assignmentId); params.set('questionNumber', selection.questionNumber); }
     if (all) params.set('all', '1');
     return `#/analytics?${params}`;
   }
-  function calendarHref(month, day, classId = state.classId) {
+  function calendarHref(month, day, classId = teacher.classId) {
     const params = new URLSearchParams({ classId: String(classId) });
     if (month) params.set('month', month);
     if (day) params.set('day', day);

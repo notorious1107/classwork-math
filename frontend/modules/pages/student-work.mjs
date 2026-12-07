@@ -1,3 +1,4 @@
+import { createDraftSession, sameAnswers } from '../draft-session.mjs';
 import { esc, pageTitle } from '../ui.mjs';
 import { assignmentSummary } from '../paper-summary.mjs';
 import { date, deadline, closedMessage } from '../deadline.mjs';
@@ -10,11 +11,8 @@ export function createWorkPage(ctx, route) {
   const {closed, assignmentNow} = ctx.time;
   const {mistakeMatch, match} = route;
   const confirm = message => ctx.win.confirm(message);
-  const setTimeout = (fn,delay) => ctx.win.setTimeout(fn,delay);
-  const clearTimeout = id => ctx.win.clearTimeout(id);
+  let drafts, draftForm;
 
-  let autosaveTimer, draftFlight = null, draftConflict = null, draftRetryDelay = 1000;
-  function resetDraftSaving() { clearTimeout(autosaveTimer); draftFlight = null; draftConflict = null; draftRetryDelay = 1000; }
   function syncDeadlineUI() {
     const a = state.assignment;
     const timer = document.querySelector('#countdown');
@@ -55,7 +53,6 @@ export function createWorkPage(ctx, route) {
     });
     return { answers, invalid };
   }
-  const sameAnswers = (left, right) => left.every((value, i) => value === right[i]);
   let activeRecovery = null;
   const recoveryKey = id => recovery.key(session.user,id);
   const readRecovery = recovery.read;
@@ -90,19 +87,7 @@ export function createWorkPage(ctx, route) {
     const form = document.querySelector('#answer-form');
     if (!form) return;
     record.values.forEach((value, i) => { form.elements[`answer-${i}`].value = value; });
-    const { answers, invalid } = draftSnapshot(form, a);
-    const changed = !sameAnswers(answers, a.answers);
-    state.dirty = changed || invalid.length > 0;
-    if (!state.dirty) { forgetEdits(); return; }
-    updateProgress(form);
-    if (changed && record.revision !== a.draftRevision) {
-      const revision = a.draftRevision;
-      a.draftRevision = record.revision;
-      showDraftConflict({ code: 'DRAFT_CONFLICT', draftRevision: revision, answers: a.answers, message: '已恢复上次输入。账号中的草稿已更新，请选择要继续使用的答案。' });
-      return;
-    }
-    saveStatus('已恢复上次输入，正在等待自动保存。');
-    scheduleAutosave();
+    drafts?.restore(record);
   }
   function updateProgress(form) {
     const count = [...form.querySelectorAll('.equation input')].filter(input => input.value !== '').length;
@@ -110,59 +95,69 @@ export function createWorkPage(ctx, route) {
     document.querySelector('#progress-label').textContent = `已作答 ${count} / ${state.assignment.questionCount} 题`;
   }
   function saveStatus(message) { const node = document.querySelector('#save-state'); if (node) node.textContent = message; }
-  function scheduleAutosave(delay = 1000) {
-    clearTimeout(autosaveTimer);
-    if (session.user?.role === 'student' && state.assignment && !state.assignment.submittedAt && state.dirty && !draftConflict) autosaveTimer = setTimeout(() => saveDraft(), delay);
-  }
-  function showDraftConflict(error) {
-    clearTimeout(autosaveTimer);
-    draftConflict = { revision: error.draftRevision, answers: error.answers, submitted: error.code !== 'DRAFT_CONFLICT' };
-    const panel = document.querySelector('#draft-conflict');
-    if (panel) { panel.hidden = false; panel.querySelector('p').textContent = error.message; panel.querySelector('[data-action="keep-local-draft"]').hidden = draftConflict.submitted; }
-    saveStatus('自动保存已暂停 · 本页答案仍保留');
-  }
-  async function saveDraft(manual = false) {
-    if (!state.assignment || state.assignment.submittedAt || session.user?.role !== 'student' || (state.busy && !manual) || draftConflict) return false;
-    clearTimeout(autosaveTimer);
-    if (draftFlight) return draftFlight;
+  function bindDraft() {
+    const work = state.assignment;
     const form = document.querySelector('#answer-form');
-    if (!form) return false;
-    const a = state.assignment, { answers } = draftSnapshot(form, a);
+    if (form === draftForm) return;
+    drafts?.dispose();
+    drafts = null;
+    draftForm = form;
+    if (!form || !work || work.submittedAt || session.user?.role !== 'student') return;
     const button = form.querySelector('[data-action="save"]');
-    const current = () => isCurrent() && state.assignment === a && form.isConnected;
-    let retry = false;
-    saveStatus('正在保存草稿…'); if (button) button.disabled = true;
-    errorAt('answer-error', '');
-    const flight = (async () => {
-      try {
-        const saved = await api(`/assignments/${a.id}/draft`, 'PUT', { answers, draftRevision: a.draftRevision });
-        if (!current()) return false;
-        a.answers = saved.answers; a.savedAt = saved.savedAt; a.draftRevision = saved.draftRevision;
-        const latest = draftSnapshot(form, a);
-        retry = !sameAnswers(latest.answers, saved.answers);
-        state.dirty = retry || latest.invalid.length > 0;
-        if (!state.dirty) forgetEdits();
-        else if (activeRecovery) rememberEdits();
-        draftRetryDelay = 1000;
-        if (retry) saveStatus('有新修改，稍后自动保存');
-        else if (latest.invalid.length) saveStatus(`第 ${latest.invalid.join('、')} 题需修改，其他答案已保存。`);
-        else saveStatus(`已保存 · 草稿保存于 ${date(saved.savedAt)}`);
-        if (manual && !state.dirty) toast('草稿已保存，下次可以接着写。');
-        return true;
-      } catch (e) {
-        if (!current()) return false;
-        errorAt('answer-error', e.message);
-        if (e.status === 409) showDraftConflict(e);
-        else { retry = true; saveStatus('保存失败 · 本页答案仍保留，将自动重试'); draftRetryDelay = Math.min(30000, Math.max(3000, draftRetryDelay * 2)); }
-        return false;
-      } finally { if (current() && button) button.disabled = false; }
-    })();
-    draftFlight = flight;
-    try { return await flight; }
-    finally { if (draftFlight === flight) { draftFlight = null; if (current() && retry) scheduleAutosave(draftRetryDelay); } }
+    const panel = document.querySelector('#draft-conflict');
+    drafts = createDraftSession({
+      win: ctx.win, work,
+      isCurrent: () => isCurrent() && state.assignment === work && form.isConnected,
+      isBusy: () => state.busy,
+      isDirty: () => state.dirty,
+      readInput: () => draftSnapshot(form, work),
+      write: (answers, draftRevision) => api(`/assignments/${work.id}/draft`, 'PUT', { answers, draftRevision }),
+      reload: () => { forgetEdits(); state.dirty = false; return load(); },
+      onState(update) {
+        switch (update.phase) {
+          case 'saving':
+            button.disabled = true;
+            errorAt('answer-error', '');
+            saveStatus('正在保存草稿…');
+            break;
+          case 'idle':
+            button.disabled = false;
+            break;
+          case 'restored':
+            state.dirty = update.dirty;
+            if (!state.dirty) { forgetEdits(); break; }
+            updateProgress(form);
+            saveStatus('已恢复上次输入，正在等待自动保存。');
+            break;
+          case 'saved':
+            state.dirty = update.dirty;
+            if (!state.dirty) forgetEdits();
+            else if (activeRecovery) rememberEdits();
+            if (update.retry) saveStatus('有新修改，稍后自动保存');
+            else if (update.invalid.length) saveStatus(`第 ${update.invalid.join('、')} 题需修改，其他答案已保存。`);
+            else saveStatus(`已保存 · 草稿保存于 ${date(work.savedAt)}`);
+            if (update.manual && !state.dirty) toast('草稿已保存，下次可以接着写。');
+            break;
+          case 'failed':
+            errorAt('answer-error', update.message);
+            saveStatus('保存失败 · 本页答案仍保留，将自动重试');
+            break;
+          case 'conflict':
+            errorAt('answer-error', update.message);
+            panel.hidden = false;
+            panel.querySelector('p').textContent = update.message;
+            panel.querySelector('[data-action="keep-local-draft"]').hidden = update.conflict.locked;
+            saveStatus('自动保存已暂停 · 本页答案仍保留');
+            break;
+          case 'resolved':
+            panel.hidden = true;
+            break;
+        }
+      }
+    });
   }
   async function saveAndLeave() {
-    if (draftConflict) {
+    if (drafts?.hasConflict()) {
       document.querySelector('[data-action="load-saved-draft"]')?.focus();
       return;
     }
@@ -172,7 +167,7 @@ export function createWorkPage(ctx, route) {
       // Edits made while a previous save was in flight must reach the server too.
       let latest;
       do {
-        if (!await saveDraft(true) || !form.isConnected) return;
+        if (!await drafts?.save(true) || !form.isConnected) return;
         latest = draftSnapshot(form, a);
       } while (!sameAnswers(latest.answers, a.answers));
       if (latest.invalid.length && !confirm(`其他答案已保存。第 ${latest.invalid.join('、')} 题的输入无效，离开后这几题将保留上次保存的答案。确定离开吗？`)) {
@@ -190,23 +185,22 @@ export function createWorkPage(ctx, route) {
     const form = document.querySelector('#answer-form');
     if (!form.reportValidity()) return;
     const answers = readAnswers(form);
-    clearTimeout(autosaveTimer);
     state.busy = true;
     const fieldset = form.querySelector('fieldset'); fieldset.disabled = true;
     form.querySelectorAll('button').forEach(b => { b.disabled = true; });
     errorAt('answer-error', '');
     try {
-      if (draftFlight) await draftFlight;
+      await drafts?.settle();
       if (!state.assignment || !form.isConnected) return;
-      if (draftConflict) { errorAt('answer-error', '请先处理草稿冲突，再确认交卷。本页答案仍保留。'); return; }
+      if (drafts?.hasConflict()) { errorAt('answer-error', '请先处理草稿冲突，再确认交卷。本页答案仍保留。'); return; }
       state.assignment = await api(`/assignments/${state.assignment.id}/submit`, 'POST', { answers, draftRevision: state.assignment.draftRevision, allowIncomplete: answers.includes(null) });
       forgetEdits(); state.dirty = false; render(); toast('作业已提交，批改结果出来啦！');
     } catch (e) {
-      if (e.code === 'DRAFT_CONFLICT') showDraftConflict(e);
+      if (e.code === 'DRAFT_CONFLICT') drafts?.showConflict(e);
       else if (e.status === 409 && e.message.includes('已截止')) state.assignment.isClosed = true;
       errorAt('answer-error', e.message);
     }
-    finally { state.busy = false; fieldset.disabled = false; form.querySelectorAll('button').forEach(b => { b.disabled = false; }); syncDeadlineUI(); scheduleAutosave(); }
+    finally { state.busy = false; fieldset.disabled = false; form.querySelectorAll('button').forEach(b => { b.disabled = false; }); syncDeadlineUI(); drafts?.schedule(); }
   }
   function focusMissing(event) {
     const button = event.target.closest('button[data-answer-id]');
@@ -233,13 +227,9 @@ export function createWorkPage(ctx, route) {
     }
   }
   async function onClick(event, action) {
-    if (action === 'load-saved-draft' && confirm('将载入已保存的答案，放弃本页尚未保存的修改。确定继续吗？')) { forgetEdits(); state.dirty = false; await load(); }
-    if (action === 'keep-local-draft' && draftConflict && !draftConflict.submitted && confirm('将以本页答案替换其他窗口已保存的草稿。确定保留本页答案吗？')) {
-      state.assignment.draftRevision = draftConflict.revision;
-      state.assignment.answers = draftConflict.answers ?? state.assignment.answers;
-      draftConflict = null; document.querySelector('#draft-conflict').hidden = true; await saveDraft(true);
-    }
-    if (action === 'save') await saveDraft(true);
+    if (action === 'load-saved-draft' && confirm('将载入已保存的答案，放弃本页尚未保存的修改。确定继续吗？')) await drafts?.acceptServer();
+    if (action === 'keep-local-draft' && drafts?.hasConflict() && confirm('将以本页答案替换其他窗口已保存的草稿。确定保留本页答案吗？')) await drafts.keepLocal();
+    if (action === 'save') await drafts?.save(true);
     if (action === 'save-leave') await saveAndLeave();
     if (action === 'start') {
       state.busy = true;
@@ -252,8 +242,8 @@ export function createWorkPage(ctx, route) {
     if (event.target.closest('#answer-form')) {
       state.dirty = true;
       updateProgress(event.target.form);
-      saveStatus(draftConflict ? '自动保存已暂停 · 本页答案仍保留' : '有未保存的修改，停笔后自动保存');
-      scheduleAutosave();
+      saveStatus(drafts?.hasConflict() ? '自动保存已暂停 · 本页答案仍保留' : '有未保存的修改，停笔后自动保存');
+      drafts?.schedule();
     }
   }
   async function loadPage() {
@@ -264,12 +254,12 @@ export function createWorkPage(ctx, route) {
     load: loadPage,
     render: () => workbook(state.assignment),
     tick: syncDeadlineUI,
-    schedule: scheduleAutosave,
+    schedule: () => drafts?.schedule(),
     remember: rememberEdits,
     discard: forgetEdits,
     loaded: () => restoreEdits(state.assignment),
-    afterRender: syncDeadlineUI,
-    dispose: resetDraftSaving,
+    afterRender() { syncDeadlineUI(); bindDraft(); },
+    dispose: () => drafts?.dispose(),
     focusMissing,
     submitAnswers,
     onSubmit,

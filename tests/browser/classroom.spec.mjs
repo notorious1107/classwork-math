@@ -30,8 +30,12 @@ test('[browser-classroom] 教师预览发布，学生交卷后按班回看', asy
       await page.reload();
       await expect(page.locator('.report-stats')).toBeVisible();
       await expect(page.locator('tbody')).toContainText('已批改');
-      expect(scripts.some(([path]) => path==='/app.mjs')).toBe(true);
-      expect(scripts.map(([path])=>path)).toContain('/modules/mount-app.mjs');
+      const shared = ['mount-app', 'api-client', 'navigation', 'ui', 'paper-summary', 'deadline', 'recovery', 'draft-session'];
+      const pages = ['session', 'teacher-publish', 'teacher-roster', 'teacher-records', 'teacher-calendar', 'teacher-analytics',
+        'teacher-report', 'student-home', 'student-mistakes', 'student-work'];
+      const expected = ['/app.mjs', ...shared.map(name => '/modules/' + name + '.mjs'),
+        ...pages.map(name => '/modules/pages/' + name + '.mjs')];
+      expect([...new Set(scripts.map(([path]) => path))].sort()).toEqual(expected.sort());
       for (const [,status,mime] of scripts) { expect(status).toBe(200); expect(mime).toContain('javascript'); }
       expect(errors).toEqual([]);
     } finally { await context.close(); }

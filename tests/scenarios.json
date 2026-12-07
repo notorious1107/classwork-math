@@ -1506,6 +1506,20 @@
       "file": "tests/migration/class-history.test.mjs",
       "expectation": "旧库升级后二次打开十四张表逐列一致",
       "origin": null
+    },
+    {
+      "id": "ui-dispose-flight",
+      "layer": "ui",
+      "file": "tests/ui/draft-recovery.test.mjs",
+      "expectation": "双窗口独立，旧作答页卸载后迟到回包不会更新新挂载",
+      "origin": null
+    },
+    {
+      "id": "ui-navigation-race",
+      "layer": "ui",
+      "file": "tests/ui/roster.test.mjs",
+      "expectation": "后返回的旧班级名单不覆盖新班",
+      "origin": null
     }
   ],
   "operations": [

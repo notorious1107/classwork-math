@@ -1,3 +1,4 @@
+import { mountApp } from '../../frontend/modules/mount-app.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publishAssignment } from '../../backend/store.mjs';
@@ -226,4 +227,40 @@ test('[ui-1161] 两个窗口的自动草稿冲突暂停保存，保留本页答�
     second.w.confirm=()=>true;second.click('[data-action="keep-local-draft"]');await waitFor(()=>second.d.querySelector('#save-state').textContent.startsWith('已保存'),'明确保留本页答案');assert.equal(stored().draft_revision,2);assert.equal(JSON.parse(stored().answers)[0],9);
     first.fill('answer-1',8);await waitFor(()=>!first.d.querySelector('#draft-conflict').hidden,'第一窗口变为旧版本');first.click('[data-action="load-saved-draft"]');await waitFor(()=>first.d.querySelector('#answer-0')?.value==='9','载入较新草稿');assert.equal(first.d.querySelector('#answer-1').value,'');
   });
+});
+
+test('[ui-dispose-flight] 双窗口独立，旧作答页卸载后迟到回包不会更新新挂载', async () => {
+  await withPages(async ({page, login}) => {
+    const [pupil, teacher] = await Promise.all([page(), page()]);
+    await Promise.all([login(pupil, 'pupil4', studentPassword), login(teacher, 'teacher', teacherPassword)]);
+    pupil.click('a[href="#/assignment/33"]');
+    await waitFor(() => pupil.d.querySelector('#answer-form'), '打开历史作答');
+    const held = Promise.withResolvers(), release = Promise.withResolvers();
+    pupil.session.fetchHook = async (path, options, send) => {
+      const response = await send();
+      if (path.endsWith('/draft')) { held.resolve(); await release.promise; }
+      return response;
+    };
+    pupil.fill('answer-0', 0);
+    pupil.click('[data-action="save"]');
+    await held.promise;
+    pupil.app.dispose();
+    pupil.w.history.replaceState(null, '', '#/');
+    const next = mountApp(pupil.w);
+    try {
+      await next.ready;
+      const heading = pupil.d.querySelector('.page-title').textContent;
+      release.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(pupil.d.querySelector('.page-title').textContent, heading);
+      assert.doesNotMatch(pupil.d.querySelector('#notice').textContent, /草稿已保存/);
+      assert.ok(teacher.d.querySelector('#publish-form'));
+      let requests = 0;
+      pupil.session.fetchHook = (path, options, send) => { if (path.endsWith('/assignments/33')) requests++; return send(); };
+      pupil.click('a[href="#/assignment/33"]');
+      await waitFor(() => pupil.d.querySelector('#answer-form'), '新挂载读取已保存答案');
+      assert.equal(pupil.d.querySelector('#answer-0').value, '0');
+      assert.equal(requests, 1);
+    } finally { release.resolve(); next.dispose(); }
+  }, createRevisionClass);
 });

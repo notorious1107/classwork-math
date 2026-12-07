@@ -139,3 +139,30 @@ test('[ui-1327] 班级页面建班分配学生、同卷发布和切班成绩互�
     assert.deepEqual([...teacher.d.querySelectorAll('.report-stats strong')].map(n => n.firstChild.textContent), ['1', '0', '100']);
   });
 });
+
+test('[ui-navigation-race] 后返回的旧班级名单不覆盖新班', async () => {
+  await withPages(async ({app, page, login}) => {
+    app.db.prepare("INSERT INTO classes(name) VALUES('二班')").run();
+    for (const [student, classId] of [['onlyone', 1], ['onlytwo', 2]]) {
+      app.db.prepare("INSERT INTO users(username,name,password_hash,role,class_id) SELECT ?,?,password_hash,'student',? FROM users WHERE role='teacher'").run(student, student, classId);
+    }
+    const teacher = await page();
+    await login(teacher, 'teacher', 'Teacher123!');
+    const held = Promise.withResolvers(), release = Promise.withResolvers();
+    teacher.session.fetchHook = async (path, options, send) => {
+      const response = await send();
+      if (path.endsWith('/students?classId=1')) { held.resolve(); await release.promise; }
+      return response;
+    };
+    try {
+      teacher.w.location.hash = '#/students?classId=1';
+      await held.promise;
+      teacher.w.location.hash = '#/students?classId=2';
+      await waitFor(() => teacher.d.querySelector('tbody')?.textContent.includes('onlytwo'), '第二个班级先到');
+      release.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(teacher.d.querySelector('[name=currentClass]').value, '2');
+      assert.doesNotMatch(teacher.d.querySelector('tbody').textContent, /onlyone/);
+    } finally { release.resolve(); }
+  });
+});

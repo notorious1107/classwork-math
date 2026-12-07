@@ -7,12 +7,19 @@ import { client, request } from '../support/http.mjs';
 test('[transport] 代理保留会话、静态资源策略与公共拒绝顺序', async () => {
   await withSite({ web: true }, async site => {
     const send = input => request(site.webUrl(), input);
-    for (const method of ['GET', 'HEAD']) {
-      const result = await send({ method, path: '/app.mjs' });
-      assert.equal(result.status, 200);
-      assert.match(result.headers.get('content-type'), /javascript/);
-      assert.match(result.headers.get('content-security-policy'), /script-src 'self'/);
-      assert.equal(result.bytes.length > 0, method === 'GET');
+    for (const path of ['/app.mjs', '/modules/draft-session.mjs', '/modules/pages/student-work.mjs']) {
+      for (const method of ['GET', 'HEAD']) {
+        const result = await send({ method, path });
+        assert.equal(result.status, 200);
+        assert.match(result.headers.get('content-type'), /javascript/);
+        assert.match(result.headers.get('content-security-policy'), /script-src 'self'/);
+        assert.equal(result.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(result.bytes.length > 0, method === 'GET');
+      }
+      assert.equal((await send({ method:'POST', path })).status, 404);
+    }
+    for (const path of ['/modules/pages/private.mjs', '/modules/server.mjs']) {
+      assert.equal((await send({path})).status, 404);
     }
     assert.deepEqual((await send({path:'/api/health'})).json(), {ok:true});
     assert.equal((await send({path:'/backend/app.mjs'})).status, 404);

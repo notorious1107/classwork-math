@@ -6,7 +6,7 @@ const accounts = createAccountsDao(db), assignments = createAssignmentsDao(db);
 try {
   for (const [username, name] of [['student01', '小雨'], ['student02', '小明']]) {
     if (!accounts.byUsername(username)) {
-      accounts.insertStudent({username,name,hash:await hashPassword('Student123!'),classId:1});
+      accounts.insertStudent({username,name,passwordHash:await hashPassword('Student123!'),classId:1});
       console.log(`已创建 ${name}：${username} / Student123!`);
     } else console.log(`${username} 已存在，保留原数据与密码。`);
   }

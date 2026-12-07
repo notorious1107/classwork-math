@@ -22,7 +22,7 @@ export function createRosterService({ accounts, classes, tx }) {
     const password = textField(input.password, '密码', 8, 128);
     const classId = validClassId(classes,input.classId === undefined ? 1 : input.classId);
     const hash = await hashPassword(password);
-    try { return {id:accounts.insertStudent({username,name,hash,classId}),username,name,classId}; }
+    try { return {id:accounts.insertStudent({username,name,passwordHash:hash,classId}),username,name,classId}; }
     catch (e) { if (e.message.includes('UNIQUE')) fail('conflict','账号已存在，请更换账号'); throw e; }
   }
   async function importStudents(session,input) {
@@ -40,7 +40,7 @@ export function createRosterService({ accounts, classes, tx }) {
     const students = tx(() => {
       const added = [];
       for (const {row,hash} of candidates) {
-        const {username,name} = row, id = accounts.insertStudent({username,name,hash,classId},'skip');
+        const {username,name} = row, id = accounts.insertStudent({username,name,passwordHash:hash,classId},'skip');
         if (id === null) row.errors.push(duplicate);
         else added.push({id,username,name,classId});
       }

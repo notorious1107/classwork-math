@@ -7,32 +7,32 @@ export function createMistakesService({ auth, access, mistakes, tx, clock }) {
     if (!Number.isSafeInteger(assignmentId) || !Number.isSafeInteger(questionNumber)) fail('missing', '错题不存在');
     const row = mistakes.originalFor(studentId,assignmentId);
     if (!row) fail('missing', '错题不存在');
-    const questions = JSON.parse(row.questions), answers = JSON.parse(row.answers), index = questionNumber - 1;
+    const {questions, answers} = row, index = questionNumber - 1;
     if (!Number.isSafeInteger(questionNumber) || index < 0 || index >= questions.length || answers[index] === solution(questions[index])) fail('missing', '错题不存在');
-    return { row, question: questions[index], originalAnswer: answers[index], category: questionCategoriesFor(row, questions)[index] };
+    return { title:row.title, assignmentId, questionNumber, question: questions[index], originalAnswer: answers[index], category: (row.questionCategories ?? questionCategoriesFor(row, questions))[index] };
   }
   function correctionHistory(studentId, assignmentId, questionNumber) {
     return mistakes.attempts({studentId,assignmentId,questionNumber});
   }
   function correctionQuestion(studentId, assignmentId, questionNumber) {
     const source = mistakeSource(studentId, assignmentId, questionNumber);
-    return { assignmentId, questionNumber, title: source.row.title, expression: formatExpression(source.question),
+    return { assignmentId, questionNumber, title: source.title, expression: formatExpression(source.question),
       answerMax: source.category === 'mixed-100' ? 100 : 20, practiceKind: addSubPracticeKind(source.question),
       attemptCount: correctionHistory(studentId, assignmentId, questionNumber).length };
   }
   function mistakeBook(studentId) {
     const progress = new Map();
     for (const r of mistakes.progressByStudent(studentId)) {
-      const key = `${r.assignment_id}:${r.question_number}`, previous = progress.get(key);
-      progress.set(key, { attemptCount: r.attempt_number, firstCorrectAttempt: previous?.firstCorrectAttempt ?? (r.correct ? r.attempt_number : null), lastAttemptCorrect: !!r.correct });
+      const key = `${r.assignmentId}:${r.questionNumber}`, previous = progress.get(key);
+      progress.set(key, { attemptCount: r.attemptNumber, firstCorrectAttempt: previous?.firstCorrectAttempt ?? (r.correct ? r.attemptNumber : null), lastAttemptCorrect: !!r.correct });
     }
     const items = [];
     const rows = mistakes.submittedBy(studentId);
     for (const row of rows) {
-      const questions = JSON.parse(row.questions), answers = JSON.parse(row.answers);
+      const {questions, answers} = row;
       questions.forEach((q, i) => {
         if (answers[i] === solution(q)) return;
-        items.push({ assignmentId: row.id, questionNumber: i + 1, title: row.title, createdAt: row.created_at, submittedAt: row.submitted_at,
+        items.push({ assignmentId: row.id, questionNumber: i + 1, title: row.title, createdAt: row.createdAt, submittedAt: row.submittedAt,
           expression: formatExpression(q), practiceKind: addSubPracticeKind(q), originalAnswer: answers[i] ?? null, originalStatus: answers[i] == null || answers[i] === '' ? 'missing' : 'wrong',
           ...(progress.get(`${row.id}:${i + 1}`) ?? { attemptCount: 0, firstCorrectAttempt: null, lastAttemptCorrect: null }) });
       });
@@ -48,8 +48,8 @@ export function createMistakesService({ auth, access, mistakes, tx, clock }) {
     tx(() => {
       const existing = mistakes.attemptByRequest(studentId,input.requestId);
       if (existing) {
-        if (existing.assignment_id !== assignmentId || existing.question_number !== questionNumber || existing.answer !== input.answer) fail('conflict', '这次订正已记录，请开始新一次订正');
-        attemptNumber = existing.attempt_number;
+        if (existing.assignmentId !== assignmentId || existing.questionNumber !== questionNumber || existing.answer !== input.answer) fail('conflict', '这次订正已记录，请开始新一次订正');
+        attemptNumber = existing.attemptNumber;
       } else {
         attemptNumber = mistakes.nextAttemptNumber({studentId,assignmentId,questionNumber});
         mistakes.insertAttempt({studentId,assignmentId,questionNumber,attemptNumber,requestId:input.requestId,answer:input.answer,correct:input.answer===explanation.correctAnswer,createdAt:new Date(now).toISOString()});
@@ -72,7 +72,7 @@ export function createMistakesService({ auth, access, mistakes, tx, clock }) {
       const existing = mistakes.practiceByRequest(studentId,requestId);
       let id = existing?.id;
       if (existing) {
-        if (existing.assignment_id !== assignmentId || existing.question_number !== questionNumber) fail('conflict', '该请求已用于另一道练习');
+        if (existing.assignmentId !== assignmentId || existing.questionNumber !== questionNumber) fail('conflict', '该请求已用于另一道练习');
       } else {
         const history = mistakes.priorPracticeQuestions(key);
         const question = similarAddSubQuestion(source.question, history);
@@ -85,7 +85,7 @@ export function createMistakesService({ auth, access, mistakes, tx, clock }) {
   function practiceQuestion(studentId, assignmentId, questionNumber, practiceId, input) {
     const row = mistakes.practiceFor({studentId,assignmentId,questionNumber},practiceId);
     if (!row) fail('missing', '同类练习不存在');
-    const question = JSON.parse(row.question);
+    const {question} = row;
     if (input !== undefined) {
       if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer > 20) fail('invalid', '练习答案请填写 0–20 的整数');
       const written = mistakes.writePracticeAnswer(practiceId,input.answer);

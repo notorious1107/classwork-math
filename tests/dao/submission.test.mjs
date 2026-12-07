@@ -17,6 +17,9 @@ test('[dao-submission] 同版本只写一次，交卷后条件更新失败且重
     assert.equal(dao.saveIfCurrentRevision({...write,expectedRevision:1,submittedAt:write.savedAt,score:0}),1);
     assert.equal(dao.saveIfCurrentRevision({...write,expectedRevision:null}),0);
     db.close(); db = null; db = await openStore(box.dbPath);
-    assert.equal(createSubmissionsDao(db).get(id,2).score,0);
+    assert.deepEqual(createSubmissionsDao(db).get(id, 2), {
+      assignmentId: id, studentId: 2, answers: [0], savedAt: write.savedAt,
+      submittedAt: write.savedAt, score: 0, draftRevision: 2
+    });
   } finally { db?.close(); await box.dispose(); }
 });

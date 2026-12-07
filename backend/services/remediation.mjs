@@ -9,7 +9,7 @@ const count = 5;
 const positiveId = value => Number.isSafeInteger(value) && value > 0;
 
 export function createRemediationService({ auth, access, reports, assignments, remediation, tx, clock }) {
-  function checkRecipients( assignment, classId, questionNumber, studentIds) {
+  function checkRecipients(assignment, classId, questionNumber, studentIds) {
     if (!positiveId(classId) || !positiveId(questionNumber) || questionNumber > assignment.questionCount)
       fail('invalid', '请选择有效的来源班级和题号');
     if (!Array.isArray(studentIds) || !studentIds.length || !studentIds.every(positiveId) || new Set(studentIds).size !== studentIds.length)
@@ -25,7 +25,7 @@ export function createRemediationService({ auth, access, reports, assignments, r
     auth.recheck(session);
     if (!Number.isSafeInteger(input.assignmentId) || input.assignmentId < 1) fail('invalid','请选择来源作业');
     const assignment = access.load(input.assignmentId), {classId,questionNumber,studentIds} = input;
-    checkRecipients( assignment, classId, questionNumber, studentIds);
+    checkRecipients(assignment, classId, questionNumber, studentIds);
     const index = questionNumber - 1, source = assignment.questions[index], category = assignment.questionCategories[index];
     const questions = category === 'mixed-100' ? mixedVariants(source, count, formatExpression) : binaryVariants(source, assignment.difficulty ?? 'basic', count);
     if (questions.length !== count) fail('ungeneratable', '这道题暂时无法生成五道不同的同类题');
@@ -42,17 +42,17 @@ export function createRemediationService({ auth, access, reports, assignments, r
     return tx(() => {
       const row = remediation.byToken(session.user.id,token);
       if (!row) fail('conflict', '这份补练预览已替换或不存在，请重新生成');
-      if (row.published_id !== null) return {id:row.published_id,created:false};
-      const source = access.load(row.source_assignment_id), index = row.question_number - 1;
-      const studentIds = JSON.parse(row.student_ids), questions = JSON.parse(row.questions);
-      checkRecipients( source, row.class_id, row.question_number, studentIds);
+      if (row.publishedId !== null) return {id:row.publishedId,created:false};
+      const source = access.load(row.sourceAssignmentId), index = row.questionNumber - 1;
+      const {studentIds, questions} = row;
+      checkRecipients(source, row.classId, row.questionNumber, studentIds);
       const category = source.questionCategories[index], mixed = category === 'mixed-100';
-      const suffix = ` · 第${row.question_number}题补练`;
-      const options = { title: source.title.slice(0, 60 - suffix.length) + suffix, classIds: [row.class_id],
+      const suffix = ` · 第${row.questionNumber}题补练`;
+      const options = { title: source.title.slice(0, 60 - suffix.length) + suffix, classIds: [row.classId],
         category, selectedCategories: [category], difficulty: source.difficulty, grade: mixed ? source.grade : null,
         knowledgePoints: mixed ? [mixedTopic(source.expressions[index])] : [] };
-      const id = assignments.insertPaper( options, { questions, questionCategories: questions.map(() => category) }, new Date(now).toISOString(),
-        { assignmentId: source.id, questionNumber: row.question_number, classId: row.class_id, studentIds });
+      const id = assignments.insertPaper(options, { questions, questionCategories: questions.map(() => category) }, new Date(now).toISOString(),
+        { assignmentId: source.id, questionNumber: row.questionNumber, classId: row.classId, studentIds });
       remediation.markPublished(token,id);
       return {id,created:true};
     });

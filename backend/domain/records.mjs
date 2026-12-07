@@ -21,4 +21,4 @@ export function historyFilters(query) {
   return { from, to, topic };
 }
 export const matchesTopic = (a, topic) => !topic || a.category === topic || a.selectedCategories?.includes(topic) || a.knowledgePoints.includes(topic);
-export const submissionStatus = s => s?.submitted_at ? 'submitted' : s?.saved_at ? 'draft' : 'unstarted';
+export const submissionStatus = s => s?.submittedAt ? 'submitted' : s?.savedAt ? 'draft' : 'unstarted';

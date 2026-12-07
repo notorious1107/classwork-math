@@ -25,7 +25,7 @@ export function classFilter(classes, query) {
   return query.classId === undefined ? null : validClassId(classes, Number(query.classId));
 }
 
-export const safeUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, classId: u.role === 'student' ? u.class_id ?? 1 : null });
+export const safeUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, classId: u.role === 'student' ? u.classId ?? 1 : null });
 
 export function requireStudent(accounts, id) {
   const pupil = accounts.byId(id);

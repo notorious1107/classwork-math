@@ -16,18 +16,18 @@ export function createAssignmentAccess({ assignments, submissions, clock }) {
     return a.remediationSource ? !!assignments.rosterEntry(a.id,user.id) :
       a.classIds.includes(user.classId ?? 1) || assignments.isLegacyRecipient(a.id,user.id);
   }
-  function canRead(user,a) { return canWork(user,a) || !!submissions.get(a.id,user.id)?.submitted_at; }
+  function canRead(user,a) { return canWork(user,a) || !!submissions.get(a.id,user.id)?.submittedAt; }
   function studentView(a, studentId, now = clock()) {
     const s = submissions.get(a.id,studentId);
     const start = submissions.startOf(a.id,studentId);
     const result = { ...a, ...submissionWindow(a, start, now),
-      answers: s ? JSON.parse(s.answers) : Array(a.questionCount).fill(null), savedAt: s?.saved_at ?? null,
-      submittedAt: s?.submitted_at ?? null, score: s?.score ?? null, draftRevision: s?.draft_revision ?? 0 };
+      answers: s?.answers ?? Array(a.questionCount).fill(null), savedAt: s?.savedAt ?? null,
+      submittedAt: s?.submittedAt ?? null, score: s?.score ?? null, draftRevision: s?.draftRevision ?? 0 };
     if (a.timeLimitMinutes) result.serverNow = new Date(now).toISOString();
-    if (a.timeLimitMinutes && !start && !s?.submitted_at) {
+    if (a.timeLimitMinutes && !start && !s?.submittedAt) {
       result.questions = []; result.expressions = []; result.answers = [];
     }
-    if (s?.submitted_at) result.results = a.questions.map((q, i) => {
+    if (s?.submittedAt) result.results = a.questions.map((q, i) => {
       const correctAnswer = solution(q);
       return { correctAnswer, correct: result.answers[i] === correctAnswer, missing: result.answers[i] == null || result.answers[i] === '' };
     });

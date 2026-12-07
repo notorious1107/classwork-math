@@ -35,12 +35,12 @@ export function createReportsService({ reports, classes, access, clock, auth, ac
   }
   function reviewFor(a, pupil, classId) {
     const s = submissions.get(a.id,pupil.id);
-    const answers = s ? JSON.parse(s.answers) : Array(a.questionCount).fill(null);
+    const answers = s?.answers ?? Array(a.questionCount).fill(null);
     return { ...a, reviewClassId: classId, student: safeUser(pupil), status: submissionStatus(s),
-      savedAt: s?.saved_at ?? null, submittedAt: s?.submitted_at ?? null, score: s?.submitted_at ? s.score : null,
+      savedAt: s?.savedAt ?? null, submittedAt: s?.submittedAt ?? null, score: s?.submittedAt ? s.score : null,
       answers, results: a.questions.map((q, i) => {
         const correctAnswer = solution(q);
-        return { correctAnswer, correct: s?.submitted_at ? answers[i] === correctAnswer : null, missing: s?.submitted_at ? answers[i] == null || answers[i] === '' : null };
+        return { correctAnswer, correct: s?.submittedAt ? answers[i] === correctAnswer : null, missing: s?.submittedAt ? answers[i] == null || answers[i] === '' : null };
       }) };
   }
   function selectedClass(session,query) {
@@ -56,7 +56,7 @@ export function createReportsService({ reports, classes, access, clock, auth, ac
   }
   function currentPupil(sid,cid) {
     const pupil = requireStudent(accounts,sid);
-    if ((pupil.class_id ?? 1) !== cid) fail('missing','该学生不在当前班级');
+    if ((pupil.classId ?? 1) !== cid) fail('missing','该学生不在当前班级');
     return pupil;
   }
   function historyReview(session,sid,id,query) {
@@ -69,13 +69,12 @@ export function createReportsService({ reports, classes, access, clock, auth, ac
     const classId = selectedClass(session,query), pupil = currentPupil(sid,classId);
     const filters = historyFilters(query), rows = reports.historyRows(sid,filters.from,filters.to);
     const assignments = [];
-    for (const row of rows) {
-      const a = row.paper;
+    for (const a of rows) {
       if (!matchesTopic(a, filters.topic)) continue;
       assignments.push({ id: a.id, title: a.title, createdAt: a.createdAt, dueAt: a.dueAt, category: a.category,
         questionCount: a.questionCount, knowledgePoints: a.knowledgePoints, knowledgePointNames: a.knowledgePointNames, components: a.components,
-        savedAt: row.saved_at ?? null, submittedAt: row.submitted_at ?? null, score: row.submitted_at ? row.score : null,
-        status: submissionStatus(row), reviewClassId: row.reviewClassId, reviewClassName: row.reviewClassName });
+        savedAt: a.savedAt, submittedAt: a.submittedAt, score: a.submittedAt ? a.score : null,
+        status: submissionStatus(a), reviewClassId: a.reviewClassId, reviewClassName: a.reviewClassName });
     }
     return { classId, student: safeUser(pupil), filters, timeZone: 'Asia/Shanghai', assignments };
   }

@@ -5,8 +5,6 @@ import { practiceOptions } from '../domain/questions.mjs';
 import { formatExpression, inferCategory } from '../domain/expressions.mjs';
 import { validateDueAt } from '../domain/calendar.mjs';
 
-const parse = value => value ? JSON.parse(value) : null;
-
 export function createAssignmentsService({ assignments, access, classes, previews, reports, tx, clock }) {
   function validateSettings(input, now = clock()) {
     const title = textField(input.title, '作业名称', 1, 60);
@@ -17,17 +15,17 @@ export function createAssignmentsService({ assignments, access, classes, preview
     if (timeLimitMinutes !== null && (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 1440)) fail('invalid', '个人限时请填写 1–1440 的整数分钟，或留空');
     return { ...paperOptions(input), title, classIds, dueAt, timeLimitMinutes };
   }
-  function readPreview( teacherId) {
-    const stored = previews.get( teacherId);
+  function readPreview(teacherId) {
+    const stored = previews.get(teacherId);
     if (!stored) return null;
-    const row = stored.row, payload = parse(stored.config) ?? {}, raw = payload.settings ?? payload.config ?? payload;
-    const questions = parse(stored.questions);
-    const settings = { ...paperOptions({ ...raw, category: raw.category ?? row.category ?? inferCategory(questions), questionCount: questions.length,
-      selectedCategories: raw.selectedCategories ?? parse(row.selected_categories), difficulty: raw.difficulty ?? row.difficulty ?? 'basic',
-      grade: raw.grade ?? row.mixed_grade ?? undefined, knowledgePoints: raw.knowledgePoints ?? parse(row.knowledge_points) ?? undefined }),
-      title: raw.title ?? row.title ?? '历史预览练习', classIds: raw.classIds ?? parse(row.class_ids) ?? [1],
-      dueAt: raw.dueAt ?? row.due_at ?? null, timeLimitMinutes: raw.timeLimitMinutes ?? row.time_limit_minutes ?? null };
-    const questionCategories = raw.questionCategories ?? parse(row.question_categories) ?? questions.map(q => settings.category === 'composite' ? inferCategory([q]) : settings.category);
+    const {legacy, questions} = stored, payload = stored.config ?? {};
+    const raw = payload.settings ?? payload.config ?? payload;
+    const settings = { ...paperOptions({ ...raw, category: raw.category ?? legacy.category ?? inferCategory(questions), questionCount: questions.length,
+      selectedCategories: raw.selectedCategories ?? legacy.selectedCategories, difficulty: raw.difficulty ?? legacy.difficulty ?? 'basic',
+      grade: raw.grade ?? legacy.grade ?? undefined, knowledgePoints: raw.knowledgePoints ?? legacy.knowledgePoints ?? undefined }),
+      title: raw.title ?? legacy.title ?? '历史预览练习', classIds: raw.classIds ?? legacy.classIds ?? [1],
+      dueAt: raw.dueAt ?? legacy.dueAt ?? null, timeLimitMinutes: raw.timeLimitMinutes ?? legacy.timeLimitMinutes ?? null };
+    const questionCategories = raw.questionCategories ?? legacy.questionCategories ?? questions.map(q => settings.category === 'composite' ? inferCategory([q]) : settings.category);
     const components = settings.selectedCategories.map(category => ({ category, count: questionCategories.filter(c => c === category).length }));
     return { previewId: stored.previewId, createdAt: stored.createdAt, publishedAssignmentId: stored.publishedAssignmentId, usesCurrentRules: raw.generationVersion === 1, settings,
       questions, questionCategories, components, expressions: questions.map(q => formatExpression(q)) };
@@ -36,12 +34,12 @@ export function createAssignmentsService({ assignments, access, classes, preview
     requireRole(session.user,'teacher');
     const teacherId = session.user.id, settings = validateSettings(input), now = clock();
     let paper = generatePaper(settings);
-    const previous = previews.get( teacherId), oldQuestions = previous ? JSON.stringify(parse(previous.questions)) : '';
+    const previous = previews.get(teacherId), oldQuestions = previous ? JSON.stringify(previous.questions) : '';
     for (let retry = 0; JSON.stringify(paper.questions) === oldQuestions && retry < 5; retry++) paper = generatePaper(settings);
     if (JSON.stringify(paper.questions) === oldQuestions) throw new Error('暂时无法换出新卷，请重试');
     const previewId = randomBytes(18).toString('hex');
     tx(() => previews.put(teacherId,previewId,settings,paper,new Date(now).toISOString()));
-    return readPreview( teacherId);
+    return readPreview(teacherId);
   }
   function publishPreview(session,previewId) {
     requireRole(session.user,'teacher');

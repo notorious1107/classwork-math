@@ -7,7 +7,9 @@ export function createReportsDao(db) {
         FROM assignment_roster r JOIN assignments a ON a.id=r.assignment_id
         LEFT JOIN classes c ON c.id=r.class_id LEFT JOIN submissions s USING(assignment_id,student_id)
         WHERE r.student_id=? AND (?='' OR julianday(a.created_at)>=julianday(?)) AND (?='' OR julianday(a.created_at)<julianday(?)+1)
-        ORDER BY julianday(a.created_at) DESC,a.id DESC`).all(sid, from, `${from}T00:00:00+08:00`, to, `${to}T00:00:00+08:00`).map(row => ({...row,paper:decodeAssignment(row)}));
+        ORDER BY julianday(a.created_at) DESC,a.id DESC`).all(sid, from, `${from}T00:00:00+08:00`, to, `${to}T00:00:00+08:00`).map(row => ({ ...decodeAssignment(row),
+          reviewClassId: row.reviewClassId, reviewClassName: row.reviewClassName,
+          savedAt: row.saved_at, submittedAt: row.submitted_at, score: row.score }));
     },
     papersInRange(classId,from,to) {
       return db.prepare(`SELECT a.* FROM assignments a JOIN assignment_classes ac ON ac.assignment_id=a.id

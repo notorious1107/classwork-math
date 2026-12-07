@@ -10,7 +10,12 @@ export function createSubmissionsDao(db) {
   WHERE submissions.submitted_at IS NULL AND (? IS NULL OR COALESCE(submissions.draft_revision,0)=?)`)
         .run(assignmentId,studentId,JSON.stringify(answers),savedAt,submittedAt,score,expectedRevision,expectedRevision).changes;
     },
-    get(id,sid) { return db.prepare('SELECT * FROM submissions WHERE assignment_id=? AND student_id=?').get(id,sid) ?? null; },
+    get(id, sid) {
+      const row = db.prepare('SELECT * FROM submissions WHERE assignment_id=? AND student_id=?').get(id, sid);
+      if (!row) return null;
+      return { assignmentId: row.assignment_id, studentId: row.student_id, answers: JSON.parse(row.answers),
+        savedAt: row.saved_at, submittedAt: row.submitted_at, score: row.score, draftRevision: row.draft_revision ?? 0 };
+    },
     startOf(id,sid) { return db.prepare('SELECT started_at FROM assignment_starts WHERE assignment_id=? AND student_id=?').get(id,sid)?.started_at ?? null; }
   };
 }

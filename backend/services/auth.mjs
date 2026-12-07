@@ -12,7 +12,7 @@ export function createAuthService({ accounts, classes, authClock, tx }) {
     if (!account) fail('unauthenticated','请先登录');
     if (expectedUser !== undefined && expectedUser !== String(account.id)) fail('unauthenticated','浏览器已切换账号，请重新登录');
     const session = {user:safeUser(account),tokenHash};
-    credentialAtLogin.set(session,account.password_hash);
+    credentialAtLogin.set(session,account.passwordHash);
     return session;
   }
   function recheck(session) {
@@ -29,8 +29,8 @@ export function createAuthService({ accounts, classes, authClock, tx }) {
     const u = accounts.byUsername(username);
     // Use a real hash even for unknown users to avoid a fast username probe.
     const fallback = accounts.teacherHash();
-    const valid = await verifyPassword(password, u?.password_hash ?? fallback);
-    if (!u || !valid || accounts.byId(u.id)?.password_hash !== u.password_hash) {
+    const valid = await verifyPassword(password, u?.passwordHash ?? fallback);
+    if (!u || !valid || accounts.byId(u.id)?.passwordHash !== u.passwordHash) {
       entry.count++; attempts.set(key, entry);
       fail('unauthenticated', '账号或密码不正确');
     }
@@ -58,7 +58,7 @@ export function createAuthService({ accounts, classes, authClock, tx }) {
   async function resetPassword(session, sid, input) {
     requireRole(session.user,'teacher');
     const cid = validClassId(classes,input.classId), pupil = requireStudent(accounts,sid);
-    if ((pupil.class_id ?? 1) !== cid) fail('missing','该学生不在当前班级');
+    if ((pupil.classId ?? 1) !== cid) fail('missing','该学生不在当前班级');
     const hash = await hashPassword(textField(input.newPassword,'新密码',8,128));
     return tx(() => {
       recheck(session);
